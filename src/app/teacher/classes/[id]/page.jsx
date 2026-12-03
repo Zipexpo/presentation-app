@@ -10,6 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import Link from 'next/link';
 import Papa from 'papaparse';
+import { ActivationBadge, StudentAccessDialog } from '@/components/StudentAccess';
 
 export default function ClassDetailPage() {
     const params = useParams();
@@ -27,6 +28,9 @@ export default function ClassDetailPage() {
     const [csvFile, setCsvFile] = useState(null);
     const [encoding, setEncoding] = useState('auto'); // Default to auto
     const [importResult, setImportResult] = useState(null);
+
+    // The student whose sign-in (activation, linked Google, lock, code) is being managed.
+    const [accessFor, setAccessFor] = useState(null);
 
     useEffect(() => {
         fetchClassData();
@@ -257,6 +261,7 @@ export default function ClassDetailPage() {
                                                 <th className="p-3 border-b">ID</th>
                                                 <th className="p-3 border-b">Name</th>
                                                 <th className="p-3 border-b">Email</th>
+                                                <th className="p-3 border-b">Đăng nhập</th>
                                                 <th className="p-3 border-b">Action</th>
                                             </tr>
                                         </thead>
@@ -279,16 +284,29 @@ export default function ClassDetailPage() {
                                                             )}
                                                         </div>
                                                     </td>
+                                                    <td className="p-3">
+                                                        <ActivationBadge activation={s.activation} />
+                                                    </td>
                                                     <td className="p-3 text-right">
-                                                        <Button
-                                                            variant="outline"
-                                                            size="xs"
-                                                            className="h-7 text-xs"
-                                                            onClick={() => handleResendEmail(s)}
-                                                            disabled={resendingId === s._id}
-                                                        >
-                                                            {resendingId === s._id ? 'Sending...' : 'Resend Email'}
-                                                        </Button>
+                                                        <div className="flex justify-end gap-2">
+                                                            <Button
+                                                                variant="outline"
+                                                                size="xs"
+                                                                className="h-7 text-xs"
+                                                                onClick={() => setAccessFor(s)}
+                                                            >
+                                                                Quản lý
+                                                            </Button>
+                                                            <Button
+                                                                variant="outline"
+                                                                size="xs"
+                                                                className="h-7 text-xs"
+                                                                onClick={() => handleResendEmail(s)}
+                                                                disabled={resendingId === s._id}
+                                                            >
+                                                                {resendingId === s._id ? 'Sending...' : 'Resend Email'}
+                                                            </Button>
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             ))}
@@ -306,7 +324,10 @@ export default function ClassDetailPage() {
                     <Card>
                         <CardHeader>
                             <CardTitle>Import Students</CardTitle>
-                            <CardDescription>Bulk add students via CSV. Re-uploading corrects names by Student ID.</CardDescription>
+                            <CardDescription>
+                                Bulk add students via CSV. Re-uploading corrects names by Student ID.
+                                Cột Birthday (DD/MM/YYYY) là mã kích hoạt mặc định: sinh viên vào /activate, nhập MSSV + ngày sinh rồi liên kết Google.
+                            </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
                             <div className="space-y-2">
@@ -364,6 +385,16 @@ export default function ClassDetailPage() {
                     </Card>
                 </div>
             </div>
+
+            <StudentAccessDialog
+                person={accessFor}
+                open={Boolean(accessFor)}
+                onOpenChange={(open) => { if (!open) setAccessFor(null); }}
+                onChanged={(activation) => setClassData((prev) => ({
+                    ...prev,
+                    students: prev.students.map((x) => (x._id === accessFor?._id ? { ...x, activation } : x)),
+                }))}
+            />
 
             {/* Confirmation Dialog */}
             <Dialog open={confirmDialog.open} onOpenChange={(open) => setConfirmDialog(prev => ({ ...prev, open }))}>

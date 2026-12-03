@@ -84,6 +84,32 @@ const UserSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  // First sign-in without email (lib/activation.js): MSSV + an activation code, then a linked
+  // Google account. Emailed passwords never reached students (school mail filters them).
+  activation: {
+    // bcrypt of the date of birth as ddmmyyyy, from the class roster. Accepted only until the
+    // account is first claimed: classmates can know a birthday.
+    dobHash: String,
+    // sha256 of a one-time code a teacher/admin generated and handed to the student in person.
+    codeHash: String,
+    codeExpires: Date,
+    // Set by a teacher/admin when the wrong person claimed the account: no sign-in, no activation.
+    locked: { type: Boolean, default: false },
+    claimedAt: Date,
+    failedAttempts: { type: Number, default: 0 },
+    blockedUntil: Date,
+    // The step-1 ticket must carry this; linking clears it, so a ticket works once.
+    ticketNonce: String,
+  },
+  // Who claimed, linked, unlinked or locked this account's sign-in, and when. Capped at 50.
+  accessLog: [{
+    at: { type: Date, default: Date.now },
+    action: String, // claimed | unlinked | locked | code_issued
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    detail: String,
+  }],
+  // Raising it ends every open session of this account (the jwt callback compares it).
+  sessionVersion: { type: Number, default: 0 },
 }, { timestamps: true });
 
 export default mongoose.models.User || mongoose.model('User', UserSchema);

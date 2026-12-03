@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
+import { ActivationBadge, StudentAccessDialog } from '@/components/StudentAccess'
 
 const ROLE_OPTIONS = ['student', 'teacher', 'admin']
 
@@ -13,6 +14,8 @@ export default function AdminUsersPage() {
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(true)
   const [savingId, setSavingId] = useState(null)
+  // The person whose sign-in (activation, linked Google, lock, code) is being managed.
+  const [accessFor, setAccessFor] = useState(null)
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -88,6 +91,8 @@ export default function AdminUsersPage() {
             <tr>
               <th className="px-3 py-2 text-left font-medium text-gray-700">Name</th>
               <th className="px-3 py-2 text-left font-medium text-gray-700">Email</th>
+              <th className="px-3 py-2 text-left font-medium text-gray-700">MSSV</th>
+              <th className="px-3 py-2 text-left font-medium text-gray-700">Đăng nhập</th>
               <th className="px-3 py-2 text-left font-medium text-gray-700">Role</th>
               <th className="px-3 py-2 text-left font-medium text-gray-700">Active</th>
               <th className="px-3 py-2 text-left font-medium text-gray-700">Actions</th>
@@ -98,6 +103,10 @@ export default function AdminUsersPage() {
               <tr key={user._id}>
                 <td className="px-3 py-2">{user.name || '-'}</td>
                 <td className="px-3 py-2">{user.email}</td>
+                <td className="px-3 py-2 font-mono text-gray-600">{user.studentId || '-'}</td>
+                <td className="px-3 py-2">
+                  <ActivationBadge activation={user.activation} />
+                </td>
                 <td className="px-3 py-2">
                   <select
                     value={user.role}
@@ -129,6 +138,13 @@ export default function AdminUsersPage() {
                   <Button
                     variant="outline"
                     size="sm"
+                    onClick={() => setAccessFor(user)}
+                  >
+                    Quản lý đăng nhập
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
                     disabled={savingId === user._id}
                     onClick={() =>
                       updateUser(user._id, { active: !user.active })
@@ -150,6 +166,15 @@ export default function AdminUsersPage() {
           </tbody>
         </table>
       </div>
+
+      <StudentAccessDialog
+        person={accessFor}
+        open={Boolean(accessFor)}
+        onOpenChange={(open) => { if (!open) setAccessFor(null) }}
+        onChanged={(activation) =>
+          setUsers((prev) => prev.map((u) => (u._id === accessFor?._id ? { ...u, activation } : u)))
+        }
+      />
     </div>
   )
 }

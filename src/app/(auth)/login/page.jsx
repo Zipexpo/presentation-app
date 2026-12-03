@@ -16,7 +16,8 @@ const ERRORS = {
   unverified: 'Email chưa được kích hoạt. Mở thư “Xác nhận email” trong hộp thư (xem cả Spam).',
   no_password: 'Tài khoản này đăng nhập bằng Google/Microsoft. Dùng nút bên dưới, hoặc “Quên mật khẩu” để đặt mật khẩu.',
   disabled: 'Tài khoản đã bị vô hiệu hoá. Liên hệ giảng viên hoặc quản trị viên.',
-  not_student_email: 'Chưa có tài khoản cho email này. Sinh viên đăng ký bằng email sinh viên; giảng viên liên hệ quản trị viên để được cấp tài khoản.',
+  locked: 'Tài khoản đang tạm khoá. Liên hệ giảng viên để nhận mã kích hoạt mới.',
+  not_student_email: 'Tài khoản Google này chưa gắn với ai. Sinh viên đăng nhập lần đầu: bấm “Kích hoạt bằng MSSV” ở trên. Giảng viên: liên hệ quản trị viên để được cấp tài khoản.',
   OAuthAccountNotLinked: 'Email này đã có tài khoản. Đăng nhập bằng mật khẩu rồi liên kết Google/Microsoft trong Hồ sơ.',
 }
 
@@ -87,6 +88,14 @@ function LoginForm() {
           Chưa có tài khoản?{' '}
           <Link href="/register" className="font-medium text-indigo-600 hover:text-indigo-500">Đăng ký</Link>
         </p>
+      </div>
+
+      <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900">
+        <p className="font-semibold">Sinh viên đăng nhập lần đầu?</p>
+        <p className="mt-1">Xác nhận bằng MSSV và ngày sinh, rồi liên kết Google. Không cần email.</p>
+        <Link href="/activate" className="mt-2 inline-block font-semibold text-indigo-700 underline">
+          Kích hoạt bằng MSSV →
+        </Link>
       </div>
 
       {notice && !error && (

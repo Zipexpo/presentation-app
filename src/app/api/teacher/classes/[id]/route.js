@@ -7,6 +7,7 @@ import User from '@/models/User';
 import ProjectSubmission from '@/models/ProjectSubmission';
 import bcrypt from 'bcryptjs';
 import { tempPassword } from '@/lib/tempPassword';
+import { normalizeDob, hashDob, publicActivation } from '@/lib/activation';
 
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -22,14 +23,25 @@ export async function GET(request, { params }) {
 
     await connectToDB();
     const { id } = await params;
+    // The sign-in fields are read to work out each student's activation status; only that
+    // summary goes out, never password or code hashes.
     const classData = await Class.findOne({ _id: id, teacherId: session.user.id })
-        .populate('students', 'name email studentId accountCreationEmailSent');
+        .populate('students', 'name email studentId accountCreationEmailSent role accounts activation password mustChangePassword emailVerified');
 
     if (!classData) {
         return NextResponse.json({ error: 'Class not found' }, { status: 404 });
     }
 
-    return NextResponse.json(classData);
+    const out = classData.toObject();
+    out.students = classData.students.map((s) => ({
+        _id: s._id,
+        name: s.name,
+        email: s.email,
+        studentId: s.studentId,
+        accountCreationEmailSent: s.accountCreationEmailSent,
+        activation: publicActivation(s),
+    }));
+    return NextResponse.json(out);
 }
 
 // Import Students (CSV)
@@ -64,6 +76,16 @@ export async function POST(request, { params }) {
 
             const email = student.email.trim().toLowerCase();
             const studentId = student.studentId ? String(student.studentId).trim() : null;
+
+            // The birthday is the student's default activation code (/activate), stored hashed.
+            const rawBirthday = student.birthday ? String(student.birthday).trim() : '';
+            const dob = rawBirthday ? normalizeDob(rawBirthday) : null;
+            if (rawBirthday && !dob) {
+                errors.push({
+                    student: { email, name },
+                    error: `Birthday "${rawBirthday}" not understood (use DD/MM/YYYY): this student cannot self-activate until it is fixed or you give them a code`,
+                });
+            }
 
             // 1. Check if user exists. Student ID is the roster's identity key, so it wins over email,
             // but a row whose ID and email belong to two different accounts is ambiguous: skip it.
@@ -105,7 +127,8 @@ export async function POST(request, { params }) {
                         profileCompleted: true,
                         mustChangePassword: true,
                         emailVerified: true, // Auto-verify imported students
-                        accountCreationEmailSent: false // Default to false
+                        accountCreationEmailSent: false, // Default to false
+                        ...(dob ? { activation: { dobHash: await hashDob(dob) } } : {}),
                     });
 
                     // Add delay to prevent rate limiting (2 req/sec -> 500ms+ delay)
@@ -136,6 +159,12 @@ export async function POST(request, { params }) {
                 if (studentId && !user.studentId) {
                     user.studentId = studentId;
                     await user.save();
+                }
+
+                // Re-importing is also how a wrong birthday gets corrected. It only matters until
+                // the account is first claimed: after that the birthday no longer activates anything.
+                if (dob && user.role === 'student') {
+                    await User.updateOne({ _id: user._id }, { $set: { 'activation.dobHash': await hashDob(dob) } });
                 }
 
                 // Re-uploading a corrected roster is how teachers fix misspelled names, so the file's

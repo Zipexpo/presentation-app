@@ -7,6 +7,7 @@ import User from '@/models/User';
 import DomainRole from '@/models/DomainRole';
 import bcrypt from 'bcryptjs';
 import { STUDENT_DOMAINS } from '@/lib/registration';
+import { TICKET_COOKIE, verifyTicket, activationStatus, pushLog } from '@/lib/activation';
 
 /** Emails are matched case-insensitively ("An@x.com" signed up, "an@x.com" typed). */
 function findUserByEmail(email) {
@@ -21,7 +22,93 @@ function sessionFields(u) {
     role: u.role,
     mustChangePassword: !!u.mustChangePassword,
     profileCompleted: u.profileCompleted !== false,
+    sessionVersion: u.sessionVersion || 0,
   };
+}
+
+const sameProviderAccount = (account) => ({
+  accounts: { $elemMatch: { provider: account.provider, providerAccountId: account.providerAccountId } },
+});
+
+/**
+ * The last step of /activate. MSSV + code were accepted there and left a signed ticket cookie
+ * naming one account; the Google account just used becomes that student's sign-in.
+ * Returns undefined when there is no ticket (an ordinary sign-in), true once linked, or an error URL.
+ */
+// Only a Google round trip started by /activate's own button may spend the ticket: NextAuth keeps
+// that button's callbackUrl (/profile?activated=1) in a cookie until Google sends the person back.
+// Otherwise a ticket left on a shared computer (MSSV + birthday typed, Google never pressed) would
+// bind whoever next presses "Google" on /login, within its 15 minutes, to that student.
+function startedFromActivate(jar) {
+  const raw =
+    jar.get('__Secure-next-auth.callback-url')?.value ?? jar.get('next-auth.callback-url')?.value;
+  if (!raw) return false;
+  try {
+    const url = new URL(decodeURIComponent(raw), 'http://localhost');
+    return url.pathname === '/profile' && url.searchParams.get('activated') === '1';
+  } catch {
+    return false;
+  }
+}
+
+async function finishActivation(account, profile, user) {
+  const { cookies } = await import('next/headers');
+  const jar = await cookies();
+  const raw = jar.get(TICKET_COOKIE)?.value;
+  // An ignored ticket stays: the student can still come back and press the button.
+  if (!raw || !startedFromActivate(jar)) return undefined;
+  try {
+    jar.delete(TICKET_COOKIE);
+  } catch {
+    // Not writable here: harmless, the nonce below still makes the ticket single-use.
+  }
+
+  const ticket = verifyTicket(raw);
+  if (!ticket) return '/activate?error=expired';
+  const target = await User.findById(ticket.uid);
+  if (!target || target.activation?.ticketNonce !== ticket.nonce) return '/activate?error=expired';
+  if (target.active === false) return '/login?error=disabled';
+  if (activationStatus(target) === 'locked') return '/activate?error=locked';
+
+  const owner = await User.findOne(sameProviderAccount(account));
+  if (owner && !owner._id.equals(target._id)) return '/activate?error=google_taken';
+
+  const providerEmail = profile?.email || user?.email || '';
+  const update = {
+    $set: { 'activation.claimedAt': target.activation?.claimedAt || new Date(), 'activation.failedAttempts': 0 },
+    $unset: {
+      'activation.ticketNonce': 1,
+      'activation.codeHash': 1,
+      'activation.codeExpires': 1,
+      'activation.blockedUntil': 1,
+    },
+  };
+  // The emailed temporary password never reached them. Drop it instead of keeping a password
+  // nobody knows, which would also put them on the forced "change password" screen.
+  if (target.mustChangePassword) {
+    update.$set.mustChangePassword = false;
+    update.$unset.password = 1;
+  }
+  pushLog(update, 'claimed', {
+    detail: `${account.provider} ${providerEmail} (${ticket.m === 'code' ? 'mã giảng viên' : 'ngày sinh'})`,
+  });
+  if (!owner) {
+    update.$push.accounts = {
+      provider: account.provider,
+      providerAccountId: account.providerAccountId,
+      email: providerEmail,
+    };
+  }
+
+  // Conditional on the nonce: two tabs racing with one ticket link at most once.
+  const done = await User.findOneAndUpdate(
+    { _id: target._id, 'activation.ticketNonce': ticket.nonce },
+    update,
+    { new: true }
+  );
+  if (!done) return '/activate?error=expired';
+  Object.assign(user, sessionFields(done));
+  return true;
 }
 
 export const authOptions = {
@@ -46,6 +133,7 @@ export const authOptions = {
         if (!isValid) throw new Error('invalid');
         if (!user.emailVerified) throw new Error('unverified');
         if (user.active === false) throw new Error('disabled');
+        if (user.activation?.locked) throw new Error('locked');
 
         return {
           id: user._id,
@@ -54,6 +142,7 @@ export const authOptions = {
           role: user.role,
           profileCompleted: user.profileCompleted,
           mustChangePassword: user.mustChangePassword,
+          sessionVersion: user.sessionVersion || 0,
         };
       }
     }),
@@ -107,10 +196,7 @@ export const authOptions = {
         if (!currentUser) return false;
 
         // Check if this provider account is already linked to ANY user
-        const accountAlreadyLinked = await User.findOne({
-          'accounts.provider': account.provider,
-          'accounts.providerAccountId': account.providerAccountId
-        });
+        const accountAlreadyLinked = await User.findOne(sameProviderAccount(account));
 
         // Linking keeps the person signed in as themselves: without this the new token took the
         // provider's account id as `id` and lost the role, so /profile crashed and teachers got 403.
@@ -150,10 +236,26 @@ export const authOptions = {
       // Credentials were fully checked in authorize() (password, verified, active).
       if (account.provider === 'credentials') return true;
 
+      // Finishing /activate: this Google account becomes the student's sign-in.
+      const activated = await finishActivation(account, profile, user);
+      if (activated !== undefined) return activated;
+
+      // A Google/Microsoft account linked earlier signs in to the account it is linked to, whatever
+      // its address. Without this a linked Gmail fell through to the email lookup below and was
+      // refused as "not a student email", although the profile page promised it would work.
+      const linkedOwner = await User.findOne(sameProviderAccount(account));
+      if (linkedOwner) {
+        if (linkedOwner.active === false) return '/login?error=disabled';
+        if (linkedOwner.activation?.locked) return '/login?error=locked';
+        Object.assign(user, sessionFields(linkedOwner));
+        return true;
+      }
+
       // For social providers (Google/Microsoft)
       const email = profile?.email || user?.email;
       const existingUser = await findUserByEmail(email);
       if (existingUser && existingUser.active === false) return '/login?error=disabled';
+      if (existingUser?.activation?.locked) return '/login?error=locked';
 
       // If user exists (via email/password)
       if (existingUser) {
@@ -236,6 +338,7 @@ export const authOptions = {
         await connectToDB();
         const fresh = token.id ? await User.findById(token.id).catch(() => null) : null;
         if (!fresh || fresh.active === false) return { ...token, role: undefined };
+        if ((fresh.sessionVersion || 0) !== (token.sv || 0)) throw new Error('Session revoked');
         const f = sessionFields(fresh);
         return { ...token, role: f.role, mustChangePassword: f.mustChangePassword, profileCompleted: f.profileCompleted };
       }
@@ -244,8 +347,28 @@ export const authOptions = {
         token.id = user.id;
         token.role = user.role;
         token.mustChangePassword = user.mustChangePassword;
+        token.sv = user.sessionVersion || 0;
         if (typeof user.profileCompleted !== 'undefined') {
           token.profileCompleted = user.profileCompleted;
+        }
+        return token;
+      }
+
+      // Every later read of the session. A teacher locking an account (or removing a linked
+      // Google account) raises sessionVersion, and that has to end sessions already open:
+      // whoever claimed the account by mistake would otherwise stay signed in for 30 days.
+      // Throwing is how next-auth v4 drops a session (it clears the cookie and returns none).
+      if (token.id && /^[a-f0-9]{24}$/i.test(String(token.id))) {
+        let fresh;
+        try {
+          await connectToDB();
+          fresh = await User.findById(token.id).select('sessionVersion active').lean();
+        } catch (err) {
+          console.error('[auth] session check skipped:', err?.message || err);
+          return token; // a database hiccup must not sign everyone out
+        }
+        if (!fresh || fresh.active === false || (fresh.sessionVersion || 0) !== (token.sv || 0)) {
+          throw new Error('Session revoked');
         }
       }
       return token;

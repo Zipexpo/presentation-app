@@ -4,9 +4,11 @@ import { redirect } from 'next/navigation';
 import { connectToDB } from '@/lib/db';
 import User from '@/models/User';
 import AccountLinker from './AccountLinker';
+import { linkedLogins, hasOwnPassword } from '@/lib/activation';
 import { User as UserIcon, Mail, ShieldAlert } from 'lucide-react';
 
 const FLASH = {
+    activated: () => ({ ok: true, text: 'Đã kích hoạt tài khoản. Từ giờ đăng nhập bằng nút “Google” với tài khoản vừa chọn. Muốn đổi sang tài khoản Google khác: bấm “Liên kết tài khoản Google khác”, rồi gỡ tài khoản cũ.' }),
     linked: (p) => ({ ok: true, text: `Đã liên kết ${p === 'azure-ad' || p === 'microsoft' ? 'Microsoft' : 'Google'}. Từ giờ có thể đăng nhập bằng tài khoản đó.` }),
     AccountAlreadyLinked: () => ({ ok: false, text: 'Tài khoản Google/Microsoft này đã liên kết với một người dùng khác.' }),
 };
@@ -14,7 +16,9 @@ const FLASH = {
 export default async function ProfilePage({ searchParams }) {
     const sp = (await searchParams) || {};
     // ?linked=… comes back from AccountLinker, ?error=… from the sign-in callback; neither was shown.
-    const flash = sp.error === 'AccountAlreadyLinked' ? FLASH.AccountAlreadyLinked() : sp.linked ? FLASH.linked(sp.linked) : null;
+    const flash = sp.error === 'AccountAlreadyLinked' ? FLASH.AccountAlreadyLinked()
+        : sp.activated ? FLASH.activated()
+        : sp.linked ? FLASH.linked(sp.linked) : null;
     const session = await getServerSession(authOptions);
     if (!session) redirect('/login');
 
@@ -25,8 +29,14 @@ export default async function ProfilePage({ searchParams }) {
         redirect('/login');
     }
 
-    // Map existing accounts to an array of provider names to pass to the client component
-    const linkedProviders = user.accounts?.map(acc => acc.provider) || [];
+    // Each linked account with its address, so the person can tell them apart and remove one.
+    const accounts = linkedLogins(user).map((a) => ({
+        provider: a.provider,
+        email: a.email || '',
+        providerAccountId: a.providerAccountId,
+    }));
+    // Only providers this deployment configured get a "link" button.
+    const providers = authOptions.providers.filter((p) => p.type === 'oauth').map((p) => p.id);
 
     return (
         <div className="min-h-screen bg-slate-50 py-12">
@@ -91,21 +101,20 @@ export default async function ProfilePage({ searchParams }) {
                     {/* Right Column: Account Linking */}
                     <div className="md:col-span-2">
                         <div className="bg-white p-6 md:p-8 rounded-2xl shadow-sm border border-slate-200">
-                            <h2 className="text-2xl font-bold text-slate-800 mb-2">Connected Accounts</h2>
+                            <h2 className="text-2xl font-bold text-slate-800 mb-2">Tài khoản đăng nhập</h2>
                             <p className="text-slate-500 mb-8">
-                                Link your external accounts to easily sign in without remembering a password. 
-                                Linking a provider will merge it seamlessly with your current profile.
+                                Mỗi tài khoản Google liên kết ở đây đều đăng nhập thẳng vào hồ sơ này, không cần mật khẩu.
+                                Muốn đổi tài khoản: liên kết tài khoản mới trước, rồi gỡ tài khoản cũ.
                             </p>
-                            
-                            <AccountLinker linkedProviders={linkedProviders} />
-                            
+
+                            <AccountLinker accounts={accounts} hasPassword={hasOwnPassword(user)} providers={providers} />
+
                             <div className="mt-8 p-4 bg-amber-50 rounded-xl border border-amber-200 flex gap-4 items-start">
                                 <ShieldAlert className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
                                 <div>
-                                    <h4 className="font-semibold text-amber-800 text-sm">Security Note</h4>
+                                    <h4 className="font-semibold text-amber-800 text-sm">Lưu ý bảo mật</h4>
                                     <p className="text-sm text-amber-700 mt-1">
-                                        Once an account is successfully linked, you can automatically log into this exact profile using that provider. 
-                                        Ensure you only link trusted personal accounts.
+                                        Chỉ liên kết tài khoản của chính bạn. Nếu thấy một tài khoản lạ trong danh sách, gỡ nó và báo giảng viên.
                                     </p>
                                 </div>
                             </div>

@@ -4,6 +4,7 @@ import { authOptions } from '../../auth/[...nextauth]/route';
 import { connectToDB } from '@/lib/db';
 import User from '@/models/User';
 import Class from '@/models/Class';
+import { publicActivation } from '@/lib/activation';
 
 async function requireAdmin() {
   const session = await getServerSession(authOptions);
@@ -20,11 +21,26 @@ export async function GET() {
   }
 
   await connectToDB();
-  const users = await User.find({}, 'name email role active createdAt').sort({
+  // Sign-in fields are read only to summarise activation; hashes never leave the server.
+  const users = await User.find(
+    {},
+    'name email role active createdAt studentId accounts activation password mustChangePassword emailVerified'
+  ).sort({
     createdAt: -1,
   });
 
-  return NextResponse.json(users);
+  return NextResponse.json(
+    users.map((u) => ({
+      _id: u._id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      active: u.active,
+      createdAt: u.createdAt,
+      studentId: u.studentId || null,
+      activation: publicActivation(u),
+    }))
+  );
 }
 
 export async function PATCH(request) {
