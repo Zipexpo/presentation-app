@@ -12,7 +12,7 @@ import PresentationTimer from '@/components/presentation/PresentationTimer'
 import PresentationViewer from '@/components/presentation/PresentationViewer'
 import PresentationSidebar from '@/components/presentation/PresentationSidebar'
 import PresentationSettingsDialog from '@/components/presentation/PresentationSettingsDialog'
-import { supabase } from '@/lib/supabaseClient'
+import { subscribeTopic, startHeartbeat } from '@/lib/realtime'
 
 export default function PresentationPage() {
     const { id } = useParams()
@@ -86,28 +86,17 @@ export default function PresentationPage() {
 
         fetchReviews(); // Initial
         
-        // Supabase Realtime Subscription for incoming reviews
-        const channel = supabase
-            .channel(`topic_${id}`)
-            .on(
-                'broadcast',
-                { event: 'new_review' },
-                () => {
-                    fetchReviews(); // Re-fetch only when a new review comes in
-                }
-            )
-            .on(
-                'broadcast',
-                { event: 'state_changed' },
-                () => {
-                    // Optional: Refetch topic state if needed 
-                    // (this page usually controls state, but good for multi-device sync)
-                }
-            )
-            .subscribe();
+        // Realtime is the primary trigger: pull in each review as it lands.
+        const unsubscribe = subscribeTopic(id, {
+            new_review: () => fetchReviews(),
+        });
+
+        // Safety net for when realtime is unreachable; pauses while the tab is hidden.
+        const stopHeartbeat = startHeartbeat(fetchReviews, 45000);
 
         return () => {
-            supabase.removeChannel(channel);
+            unsubscribe();
+            stopHeartbeat();
         };
     }, [id]);
 

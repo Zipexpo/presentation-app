@@ -4,25 +4,12 @@ import { authOptions } from '../../../../auth/[...nextauth]/route';
 import { connectToDB } from '@/lib/db';
 import PeerReview from '@/models/PeerReview';
 import Topic from '@/models/Topic';
-import { supabase } from '@/lib/supabaseClient';
+import { publishTopicEvent } from '@/lib/realtimeServer';
 
-async function broadcastReviewUpdate(topicId) {
-    try {
-        await new Promise((resolve) => {
-            const channel = supabase.channel(`topic_${topicId}`);
-            channel.subscribe(async (status) => {
-                if (status === 'SUBSCRIBED') {
-                    await channel.send({ type: 'broadcast', event: 'new_review', payload: { timestamp: Date.now() } });
-                    supabase.removeChannel(channel);
-                    resolve();
-                } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
-                    supabase.removeChannel(channel);
-                    resolve();
-                }
-            });
-            setTimeout(() => { supabase.removeChannel(channel); resolve(); }, 2500);
-        });
-    } catch (err) { console.error('[Supabase] Broadcast error:', err); }
+// Nudges the presentation view to re-fetch reviews. Safe to await: it swallows
+// its own errors so a realtime outage can't fail a review that was just saved.
+function broadcastReviewUpdate(topicId) {
+    return publishTopicEvent(topicId, 'new_review');
 }
 
 export async function POST(request, { params }) {
