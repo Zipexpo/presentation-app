@@ -1,0 +1,57 @@
+'use client';
+
+import { useState } from 'react';
+import { useSession } from 'next-auth/react';
+import { ROLE_LABELS, dashboardPath } from '@/lib/roles';
+
+/**
+ * For people with more than one role (an admin who also teaches, see src/lib/roles.js). Switching
+ * asks the server for the other role, which it grants only from the database, then opens that
+ * role's dashboard with a full page load so nothing fetched under the old role is reused.
+ */
+export function useRoleSwitch() {
+  const { data: session, update } = useSession();
+  const [busy, setBusy] = useState(false);
+  const roles = session?.user?.roles || [];
+  const current = session?.user?.role;
+
+  async function choose(role) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (role !== current) {
+        const next = await update({ switchRole: role });
+        if (next?.user?.role !== role) return; // no longer granted: the session now shows what is
+      }
+      window.location.assign(dashboardPath(role));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return { roles, current, busy, choose };
+}
+
+export function RoleSwitch() {
+  const { roles, current, busy, choose } = useRoleSwitch();
+  if (roles.length < 2) return null;
+
+  return (
+    <div role="group" aria-label="Switch role" className="inline-flex overflow-hidden rounded-md border border-gray-200 text-sm">
+      {roles.map((r) => (
+        <button
+          key={r}
+          type="button"
+          disabled={busy}
+          aria-pressed={r === current}
+          onClick={() => choose(r)}
+          className={`px-3 py-1 font-medium transition-colors disabled:opacity-60 ${
+            r === current ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
+          }`}
+        >
+          {ROLE_LABELS[r] || r}
+        </button>
+      ))}
+    </div>
+  );
+}

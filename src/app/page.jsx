@@ -4,10 +4,14 @@ import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { Calendar, Presentation, Users, BookOpen, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { RoleSwitch, useRoleSwitch } from '@/components/layout/RoleSwitch';
+import { ROLE_LABELS, dashboardPath } from '@/lib/roles';
 
 
 export default function Home() {
   const { data: session, status } = useSession();
+  // An admin who also teaches picks a dashboard instead of always landing on the admin one.
+  const { roles, current, busy, choose } = useRoleSwitch();
   const isLoading = status === 'loading';
 
   if (isLoading) {
@@ -29,15 +33,8 @@ export default function Home() {
             <div className="flex items-center space-x-4">
               {session ? (
                 <>
-                  <Link
-                    href={
-                      session.user.role === 'admin'
-                        ? '/admin/management'
-                        : session.user.role === 'teacher'
-                        ? '/teacher'
-                        : '/student'
-                    }
-                  >
+                  <RoleSwitch />
+                  <Link href={dashboardPath(session.user.role)}>
                     <Button variant="outline">Dashboard</Button>
                   </Link>
                   <Link href="/logout">
@@ -68,16 +65,20 @@ export default function Home() {
             A comprehensive platform for managing student presentations, feedback, and evaluations
           </p>
           <div className="mt-8 flex justify-center space-x-4">
-            {session ? (
-              <Link
-                href={
-                  session.user.role === 'admin'
-                    ? '/admin/management'
-                    : session.user.role === 'teacher'
-                    ? '/teacher'
-                    : '/student'
-                }
-              >
+            {session && roles.length > 1 ? (
+              roles.map((r) => (
+                <Button
+                  key={r}
+                  size="lg"
+                  variant={r === current ? 'default' : 'outline'}
+                  disabled={busy}
+                  onClick={() => choose(r)}
+                >
+                  {ROLE_LABELS[r] || r} dashboard
+                </Button>
+              ))
+            ) : session ? (
+              <Link href={dashboardPath(session.user.role)}>
                 <Button size="lg">Go to Dashboard</Button>
               </Link>
             ) : (
