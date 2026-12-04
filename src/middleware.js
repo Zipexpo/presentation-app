@@ -17,7 +17,8 @@ export async function middleware(req) {
   }
 
   // Define public/auth routes (without /auth prefix)
-  const publicRoutes = ['/', '/login', '/register', '/activate', '/verify-email', '/forgot-password', '/reset-password', '/error', '/complete-profile', '/logout'];
+  // /privacy is the privacy policy linked from the Google OAuth consent screen: anyone must reach it.
+  const publicRoutes = ['/', '/login', '/register', '/activate', '/privacy', '/verify-email', '/forgot-password', '/reset-password', '/error', '/complete-profile', '/logout'];
   // Signed-in users are sent home from these. /verify-email and /reset-password are not here: a
   // signed-in person must still be able to open the link from their email.
   const authRoutes = ['/login', '/register', '/activate', '/forgot-password', '/error'];
