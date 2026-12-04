@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
+import { RoleSwitch } from '@/components/layout/RoleSwitch'
 
 export function Navbar() {
   const { data: session, status } = useSession()
@@ -57,6 +58,7 @@ export function Navbar() {
         <div className="flex items-center gap-3 text-sm">
           {status === 'authenticated' ? (
             <>
+              <RoleSwitch />
               <Link href="/profile" className="hidden sm:inline text-gray-500 hover:text-indigo-600 font-medium transition-colors">
                 {session?.user?.email}
               </Link>

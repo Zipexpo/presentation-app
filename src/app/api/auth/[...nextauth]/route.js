@@ -8,6 +8,7 @@ import DomainRole from '@/models/DomainRole';
 import bcrypt from 'bcryptjs';
 import { STUDENT_DOMAINS } from '@/lib/registration';
 import { TICKET_COOKIE, verifyTicket, activationStatus, pushLog } from '@/lib/activation';
+import { rolesFor } from '@/lib/roles';
 
 /** Emails are matched case-insensitively ("An@x.com" signed up, "an@x.com" typed). */
 function findUserByEmail(email) {
@@ -337,15 +338,20 @@ export const authOptions = {
         // from the browser console used to be merged straight into the token.
         await connectToDB();
         const fresh = token.id ? await User.findById(token.id).catch(() => null) : null;
-        if (!fresh || fresh.active === false) return { ...token, role: undefined };
+        if (!fresh || fresh.active === false) return { ...token, role: undefined, roles: [] };
         if ((fresh.sessionVersion || 0) !== (token.sv || 0)) throw new Error('Session revoked');
         const f = sessionFields(fresh);
-        return { ...token, role: f.role, mustChangePassword: f.mustChangePassword, profileCompleted: f.profileCompleted };
+        // The role in use: the one the role switch asks for, else the current one, as long as the
+        // database grants it; otherwise the account's own role.
+        const roles = rolesFor(f.role);
+        const role = [session?.switchRole, token.role].find((r) => roles.includes(r)) || f.role;
+        return { ...token, role, roles, mustChangePassword: f.mustChangePassword, profileCompleted: f.profileCompleted };
       }
 
       if (user) {
         token.id = user.id;
         token.role = user.role;
+        token.roles = rolesFor(user.role);
         token.mustChangePassword = user.mustChangePassword;
         token.sv = user.sessionVersion || 0;
         if (typeof user.profileCompleted !== 'undefined') {
@@ -362,7 +368,7 @@ export const authOptions = {
         let fresh;
         try {
           await connectToDB();
-          fresh = await User.findById(token.id).select('sessionVersion active').lean();
+          fresh = await User.findById(token.id).select('sessionVersion active role').lean();
         } catch (err) {
           console.error('[auth] session check skipped:', err?.message || err);
           return token; // a database hiccup must not sign everyone out
@@ -370,12 +376,17 @@ export const authOptions = {
         if (!fresh || fresh.active === false || (fresh.sessionVersion || 0) !== (token.sv || 0)) {
           throw new Error('Session revoked');
         }
+        // A role change by an admin applies now, not when this 30-day token expires: a role the
+        // account no longer has falls back to its own, and the switch lists what it has today.
+        const roles = rolesFor(fresh.role);
+        return { ...token, roles, role: roles.includes(token.role) ? token.role : fresh.role };
       }
       return token;
     },
     async session({ session, token }) {
       session.user.id = token.id;
       session.user.role = token.role;
+      session.user.roles = token.roles || rolesFor(token.role);
       session.user.mustChangePassword = token.mustChangePassword ?? false;
       session.user.profileCompleted = token.profileCompleted ?? true;
       return session;
