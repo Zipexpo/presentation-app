@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { connectToDB } from '@/lib/db';
 import User from '@/models/User';
 import { validateApiKey } from '@/lib/apiAuth';
-import bcrypt from 'bcryptjs';
+import { checkPassword } from '@/lib/passwordLogin';
 import jwt from 'jsonwebtoken';
 
 export async function POST(req) {
@@ -28,9 +28,13 @@ export async function POST(req) {
             return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
         }
 
-        // Compare password hashes
-        const isMatch = await bcrypt.compare(password, user.password);
-        if (!isMatch) {
+        // Wrong passwords count against the account, here and on the app's own sign-in alike:
+        // five in a row block both for 15 minutes.
+        const check = await checkPassword(user, password);
+        if (check === 'blocked') {
+            return NextResponse.json({ error: 'Too many failed attempts, try again later', code: 'too_many' }, { status: 429 });
+        }
+        if (check !== 'ok') {
             return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
         }
 

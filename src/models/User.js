@@ -101,6 +101,12 @@ const UserSchema = new mongoose.Schema({
     // The step-1 ticket must carry this; linking clears it, so a ticket works once.
     ticketNonce: String,
   },
+  // Wrong passwords on email + password sign-in (lib/passwordLogin.js). Kept apart from
+  // activation's counter: they guard different secrets.
+  login: {
+    failedAttempts: Number,
+    blockedUntil: Date,
+  },
   // Who claimed, linked, unlinked or locked this account's sign-in, and when. Capped at 50.
   accessLog: [{
     at: { type: Date, default: Date.now },
