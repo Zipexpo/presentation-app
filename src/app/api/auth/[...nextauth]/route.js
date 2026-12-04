@@ -5,7 +5,7 @@ import AzureADProvider from 'next-auth/providers/azure-ad';
 import { connectToDB } from '@/lib/db';
 import User from '@/models/User';
 import DomainRole from '@/models/DomainRole';
-import bcrypt from 'bcryptjs';
+import { checkPassword } from '@/lib/passwordLogin';
 import { STUDENT_DOMAINS } from '@/lib/registration';
 import { TICKET_COOKIE, verifyTicket, activationStatus, pushLog } from '@/lib/activation';
 import { rolesFor } from '@/lib/roles';
@@ -130,8 +130,11 @@ export const authOptions = {
         const user = email ? await findUserByEmail(email) : null;
         if (!user) throw new Error('invalid');
         if (!user.password) throw new Error('no_password');
-        const isValid = await bcrypt.compare(String(credentials?.password || ''), user.password);
-        if (!isValid) throw new Error('invalid');
+        // Five wrong passwords in a row stop password sign-in for 15 minutes. Unknown emails
+        // above still answer 'invalid', like a wrong password.
+        const check = await checkPassword(user, credentials?.password);
+        if (check === 'blocked') throw new Error('too_many');
+        if (check !== 'ok') throw new Error('invalid');
         if (!user.emailVerified) throw new Error('unverified');
         if (user.active === false) throw new Error('disabled');
         if (user.activation?.locked) throw new Error('locked');
