@@ -29,10 +29,13 @@ export async function POST(request) {
             return NextResponse.json({ error: 'Class not found or unauthorized' }, { status: 404 });
         }
 
-        // Find user
-        const user = await User.findById(userId);
-        if (!user) {
-            return NextResponse.json({ error: 'User not found' }, { status: 404 });
+        // Only a student of this class, looked up by the id stored on the class rather than the
+        // raw request value: otherwise a teacher could pair their own classId with anyone's
+        // userId (another teacher, an admin) and reset that person's password.
+        const studentId = classDoc.students.find((id) => String(id) === String(userId));
+        const user = studentId ? await User.findById(studentId) : null;
+        if (!user || user.role !== 'student') {
+            return NextResponse.json({ error: 'Student not found in this class' }, { status: 404 });
         }
 
         // Generate a new temporary password
