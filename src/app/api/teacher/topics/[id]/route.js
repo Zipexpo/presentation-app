@@ -4,6 +4,7 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { connectToDB } from '@/lib/db';
 import Topic from '@/models/Topic';
 import ProjectSubmission from '@/models/ProjectSubmission';
+import Class from '@/models/Class';
 
 async function requireTeacher() {
   const session = await getServerSession(authOptions);
@@ -100,6 +101,12 @@ export async function PUT(request, { params }) {
 
   await connectToDB();
 
+  // Only one of the teacher's own classes (admins: any). The link decides who may submit, and
+  // which topic's groups a Teamwo sync of that class mirrors.
+  if (classId && session.user.role !== 'admin' && !(await Class.exists({ _id: classId, teacherId: session.user.id }))) {
+    return NextResponse.json({ error: 'Class not found' }, { status: 404 });
+  }
+
   // Construct update object to avoid overwriting with undefined or crashing on invalid dates
   const updateData = { updatedAt: new Date() };
 
@@ -110,7 +117,8 @@ export async function PUT(request, { params }) {
   if (submissionConfig) updateData.submissionConfig = submissionConfig;
   if (resourceRequirements) updateData.resourceRequirements = resourceRequirements;
   if (presentationConfig) updateData.presentationConfig = presentationConfig;
-  if (classId !== undefined) updateData.classId = classId;
+  // "-- No Class Restriction --" sends '', which is no ObjectId (CastError): store null.
+  if (classId !== undefined) updateData.classId = classId || null;
   if (body.invitedTeachers) updateData.invitedTeachers = body.invitedTeachers; // Allow updating invites
 
   const topic = await Topic.findOneAndUpdate(

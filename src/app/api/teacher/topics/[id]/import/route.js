@@ -20,7 +20,7 @@ export async function POST(request, { params }) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const { id: topicId } = params;
+    const { id: topicId } = await params;
     const { projects } = await request.json();
 
     if (!projects || !Array.isArray(projects)) {
@@ -29,14 +29,17 @@ export async function POST(request, { params }) {
 
     await connectToDB();
 
-    // Validate Topic exists and belongs to teacher?
+    // The people who can open the topic page, where the Import section is shown: its owner, the
+    // teachers it is shared with, and admins. Anyone else gets the answer for a missing topic.
     const topic = await Topic.findById(topicId);
-    if (!topic) {
+    const canImport = topic && (
+        String(topic.teacherId) === String(session.user.id) ||
+        topic.invitedTeachers?.includes(session.user.email) ||
+        session.user.role === 'admin'
+    );
+    if (!canImport) {
         return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
     }
-
-    // Optional: Check if topic belongs to this teacher
-    // if (topic.teacherId.toString() !== session.user.id) ...
 
     // 1. Collect all emails to look up
     const allEmails = new Set();

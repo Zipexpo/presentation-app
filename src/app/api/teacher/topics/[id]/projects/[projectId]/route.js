@@ -13,11 +13,12 @@ export async function DELETE(request, { params }) {
 
     try {
         await connectToDB();
-        const { id: topicId, projectId } = params;
+        const { id: topicId, projectId } = await params;
 
-        // Verify topic exists
+        // Only the topic's owner (the page shows Delete to nobody else) or an admin. Anyone else
+        // gets the answer for a missing topic.
         const topic = await Topic.findById(topicId);
-        if (!topic) {
+        if (!topic || (String(topic.teacherId) !== String(session.user.id) && session.user.role !== 'admin')) {
             return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
         }
 

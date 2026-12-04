@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { connectToDB } from '@/lib/db';
 import Topic from '@/models/Topic';
+import Class from '@/models/Class';
 
 async function requireTeacher() {
   const session = await getServerSession(authOptions);
@@ -52,6 +53,11 @@ export async function POST(request) {
     }
 
     await connectToDB();
+
+    // Same rule as editing a topic: only one of the teacher's own classes (admins: any).
+    if (classId && session.user.role !== 'admin' && !(await Class.exists({ _id: classId, teacherId: session.user.id }))) {
+      return NextResponse.json({ error: 'Class not found' }, { status: 404 });
+    }
 
     const topic = await Topic.create({
       title,
