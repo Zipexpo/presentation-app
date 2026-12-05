@@ -5,6 +5,7 @@ import { connectToDB } from '@/lib/db';
 import PeerReview from '@/models/PeerReview';
 import Topic from '@/models/Topic';
 import { publishTopicEvent } from '@/lib/realtimeServer';
+import { scoreKeys } from '@/lib/rubricScoring';
 
 // Nudges the presentation view to re-fetch reviews. Safe to await: it swallows
 // its own errors so a realtime outage can't fail a review that was just saved.
@@ -31,6 +32,26 @@ export async function POST(request, { params }) {
     if (!topic) return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
 
     const config = topic.presentationConfig || {};
+
+    // Scores are stored under the names of the topic's criteria and questions. A page opened
+    // before the teacher renamed or removed one still sends the old name, which the score export
+    // cannot place but would still add to the total: ask the grader to check and send again.
+    if (scores != null) {
+        if (!Array.isArray(scores)) {
+            return NextResponse.json({ error: 'Invalid scores' }, { status: 400 });
+        }
+        const names = new Set([
+            ...scoreKeys(config.surveyQuestions),
+            ...scoreKeys(config.specialEvaluationConfig?.surveyQuestions),
+            ...(config.gradingRubric || []).map((c) => c.label ?? ''),
+        ]);
+        if (scores.some((s) => !names.has(s?.label ?? ''))) {
+            return NextResponse.json({
+                error: 'The scoring form has just been changed. Check your scores and send them again.',
+                code: 'form_changed',
+            }, { status: 409 });
+        }
+    }
 
     // 3. Determine User & Permissions
     let reviewerId = null;

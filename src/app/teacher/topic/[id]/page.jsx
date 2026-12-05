@@ -18,6 +18,8 @@ import FeedbackModal from '@/components/ui/FeedbackModal'
 import PresetManager from '@/components/teacher/PresetManager'
 import EvaluationEditor from '@/components/teacher/EvaluationEditor'
 import { showLabel } from '@/lib/submissionLabels'
+import { scoreKeyClashes } from '@/lib/rubricScoring'
+import { checkScoringEdit, formTitle, formUsage, scoringForm } from '@/lib/rubricGuard'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 import { EmptyState } from '@/components/app/EmptyState'
@@ -142,6 +144,27 @@ export default function TopicDetailPage() {
   const [invitedTeachers, setInvitedTeachers] = useState([]);
   const [showShareDialog, setShowShareDialog] = useState(false);
 
+  // Reviews already scored with the topic's forms (src/lib/rubricGuard.js), read each time the
+  // settings open, and again when the server refuses a save because reviews came in meanwhile:
+  // the editors lock what would move those scores and list what a rename carries.
+  const [usage, setUsage] = useState(null);
+  const [usageReload, setUsageReload] = useState(0);
+  useEffect(() => {
+    if (!showEdit || !isOwner || !id) { setUsage(null); return; }
+    let live = true;
+    fetch(`/api/teacher/topics/${id}/score-usage`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (live && data) setUsage(data); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [showEdit, isOwner, id, usageReload]);
+  const scoredForms = useMemo(() => (usage && topic ? formUsage(topic.presentationConfig, usage) : null), [usage, topic]);
+  const savedForms = useMemo(() => (topic ? {
+    survey: scoringForm(topic.presentationConfig, 'survey'),
+    special: scoringForm(topic.presentationConfig, 'special'),
+  } : null), [topic]);
+  const judgeReviews = usage?.teacher?.reviews || 0;
+
   useEffect(() => {
     if (status === 'unauthenticated') {
       router.replace('/login')
@@ -230,12 +253,52 @@ export default function TopicDetailPage() {
         setFeedback({ isOpen: true, type: 'error', title: 'Trùng tên mục', message: `Có hai mục tự thêm cùng tên “${repeated.label.trim()}”. Đổi tên một mục rồi lưu lại.` });
         return;
       }
+      // Same rule for grading criteria: a review stores each score under the criterion's name.
+      const clash = scoreKeyClashes(editForm.presentationConfig?.surveyQuestions)[0]
+        ?? scoreKeyClashes(editForm.presentationConfig?.specialEvaluationConfig?.surveyQuestions)[0];
+      if (clash !== undefined) {
+        setFeedback({ isOpen: true, type: 'error', title: 'Trùng tên tiêu chí', message: `Có hai tiêu chí cùng tên “${clash}”. Điểm được lưu theo tên tiêu chí nên chúng sẽ ghi đè điểm của nhau. Đổi tên một tiêu chí rồi lưu lại.` });
+        return;
+      }
       const payload = {
         ...editForm,
         resourceRequirements,
         submissionDeadline: editForm.submissionDeadline ? new Date(editForm.submissionDeadline).toISOString() : '',
         presentationDate: editForm.presentationDate ? new Date(editForm.presentationDate).toISOString() : ''
       };
+      // Scores already given (src/lib/rubricGuard.js): the server has the last word, this only
+      // says so before sending, and asks before stored scores are renamed.
+      if (usage && topic) {
+        const check = checkScoringEdit(topic.presentationConfig, editForm.presentationConfig, usage);
+        if (check.refused.length) {
+          setFeedback({ isOpen: true, type: 'error', title: 'Không lưu được', message: check.refused.join(' ') });
+          return;
+        }
+        if (check.renames.length) {
+          const list = check.renames.map(r => `“${r.from}” → “${r.to}” (${r.reviews} lượt chấm)`).join('; ');
+          setConfirmModal({
+            isOpen: true,
+            message: `Lưu sẽ đổi tên tiêu chí trong các lượt chấm đã có, điểm giữ nguyên: ${list}.`,
+            onConfirm: () => {
+              setConfirmModal({ isOpen: false, message: '', onConfirm: null });
+              saveTopic(payload, check.renames.length);
+            },
+          });
+          return;
+        }
+      }
+      await saveTopic(payload, 0);
+    } catch (err) {
+      console.error(err);
+      setFeedback({ isOpen: true, type: 'error', title: 'Lỗi', message: 'Đã có lỗi xảy ra. Vui lòng thử lại.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveTopic = async (payload, renamedCount) => {
+    setSaving(true);
+    try {
       const res = await fetch(`/api/teacher/topics/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -246,8 +309,13 @@ export default function TopicDetailPage() {
         setTopic(data);
         setEditForm(editFormFrom(data));
         setShowEdit(false);
-        setFeedback({ isOpen: true, type: 'success', title: 'Đã lưu', message: 'Đã cập nhật cài đặt chủ đề.' });
+        setFeedback({
+          isOpen: true, type: 'success', title: 'Đã lưu',
+          message: renamedCount ? `Đã cập nhật cài đặt chủ đề và đổi tên ${renamedCount} tiêu chí trong các lượt chấm đã có.` : 'Đã cập nhật cài đặt chủ đề.',
+        });
       } else {
+        // 409: the forms got reviews since the settings opened; reload the counts so the editors lock.
+        if (res.status === 409) setUsageReload((n) => n + 1);
         setFeedback({ isOpen: true, type: 'error', title: 'Không lưu được', message: data.error || 'Không cập nhật được chủ đề. Vui lòng thử lại.' });
       }
     } catch (err) {
@@ -606,6 +674,9 @@ export default function TopicDetailPage() {
                       title="Phương thức chấm điểm (khảo sát)"
                       questions={editForm.presentationConfig?.surveyQuestions || []}
                       onChange={(newQs) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, surveyQuestions: newQs, gradingType: 'survey' } }))}
+                      scored={scoredForms?.survey}
+                      savedForm={savedForms?.survey}
+                      formTitle={formTitle(topic.presentationConfig, 'survey')}
                     />
                     <div className="space-y-1.5">
                       <Label htmlFor="edit-survey-weight">Trọng số khảo sát thông thường</Label>
@@ -630,17 +701,24 @@ export default function TopicDetailPage() {
                         <h3 className="font-semibold text-slate-900">Đánh giá riêng (tài khoản chỉ định)</h3>
                         <p className="text-sm text-slate-500">Bật một bảng khảo sát riêng cho những người chấm được chỉ định (giám khảo, giảng viên).</p>
                       </div>
-                      <label className="relative inline-flex shrink-0 cursor-pointer items-center">
+                      <label className={`relative inline-flex shrink-0 items-center ${judgeReviews ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
                         <input
                           type="checkbox"
                           className="peer sr-only"
                           checked={editForm.presentationConfig?.specialEvaluationConfig?.enabled || false}
+                          disabled={judgeReviews > 0}
+                          aria-describedby={judgeReviews ? 'special-locked' : undefined}
                           onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, specialEvaluationConfig: { ...(p.presentationConfig?.specialEvaluationConfig || {}), enabled: e.target.checked } } }))}
                         />
                         <span className="sr-only">Bật đánh giá riêng</span>
                         <div className="peer h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-slate-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-blue-600 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 peer-focus-visible:ring-offset-2"></div>
                       </label>
                     </div>
+                    {judgeReviews > 0 && (
+                      <p id="special-locked" className="text-xs text-amber-800">
+                        Đã có {judgeReviews} lượt chấm của giảng viên nên không bật hay tắt đánh giá riêng được nữa: điểm của họ sẽ bị tính theo bảng khác.
+                      </p>
+                    )}
 
                     {editForm.presentationConfig?.specialEvaluationConfig?.enabled && (
                       <div className="space-y-5 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
@@ -679,6 +757,9 @@ export default function TopicDetailPage() {
                             title="Câu hỏi khảo sát riêng"
                             questions={editForm.presentationConfig?.specialEvaluationConfig?.surveyQuestions || []}
                             onChange={(newQs) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, specialEvaluationConfig: { ...(p.presentationConfig?.specialEvaluationConfig || {}), surveyQuestions: newQs } } }))}
+                            scored={scoredForms?.special}
+                            savedForm={savedForms?.special}
+                            formTitle={formTitle(topic.presentationConfig, 'special')}
                           />
                         </div>
                       </div>

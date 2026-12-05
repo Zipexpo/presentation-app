@@ -36,7 +36,10 @@ const surveyQuestionSchema = {
     label: String,
     baseScore: Number,
     score: Number
-  }]
+  }],
+  // Matrix: notch size for scoring inside a level (src/lib/rubricScoring.js). Unset = automatic,
+  // 0 = levels only.
+  scoreStep: { type: Number }
 };
 
 const topicSchema = new mongoose.Schema({

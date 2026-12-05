@@ -12,7 +12,8 @@ import {
 import { EmptyState } from '@/components/app/EmptyState';
 import { LoadingState } from '@/components/app/LoadingState';
 
-export default function PresetManager({ type, onLoad, onSave, currentConfig }) {
+// `loadDisabled`: the form already has reviews, and a preset would replace all of it.
+export default function PresetManager({ type, onLoad, onSave, currentConfig, loadDisabled = false }) {
     const [presets, setPresets] = useState([]);
     const [loading, setLoading] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
@@ -78,7 +79,14 @@ export default function PresetManager({ type, onLoad, onSave, currentConfig }) {
     return (
         <>
             <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" type="button" onClick={() => { setMode('load'); setIsOpen(true); }}>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    disabled={loadDisabled}
+                    title={loadDisabled ? 'Đã có lượt chấm nên không thay cả bảng bằng mẫu được' : undefined}
+                    onClick={() => { setMode('load'); setIsOpen(true); }}
+                >
                     <FolderOpen /> Dùng mẫu tiêu chí
                 </Button>
                 <Button variant="secondary" size="sm" type="button" onClick={() => { setMode('save'); setIsOpen(true); }}>
