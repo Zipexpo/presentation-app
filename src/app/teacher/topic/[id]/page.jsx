@@ -23,7 +23,7 @@ import { Panel } from '@/components/app/Panel'
 import { EmptyState } from '@/components/app/EmptyState'
 import { LoadingState } from '@/components/app/LoadingState'
 import { FileField } from '@/components/app/FileField'
-import { ExternalLink, Video, FileText, ImageIcon, Calendar, Clock, Edit3, LayoutGrid, List, Search, Plus, X, AlertTriangle, Trash2, Share2, Download, Copy, Link2, Upload, FolderOpen, Users, Code2 } from 'lucide-react'
+import { ExternalLink, Video, FileText, ImageIcon, Calendar, Clock, Edit3, LayoutGrid, List, Search, Plus, X, AlertTriangle, Trash2, Share2, Download, Copy, Link2, Upload, FolderOpen, Users, Code2, MessageSquare } from 'lucide-react'
 import { getGoogleDriveDirectLink, getGoogleDrivePreviewLink } from '@/lib/utils'
 
 // Display labels only: the stored values (url, pdf, …) stay in English because code compares them.
@@ -212,12 +212,27 @@ export default function TopicDetailPage() {
     return result;
   }, [projects, searchQuery, sortBy]);
 
+  // The teacher's own items (poster, báo cáo…) in the edit form.
+  const addRequirement = () => setEditForm(p => ({ ...p, resourceRequirements: [...(p.resourceRequirements || []), { label: '', type: 'url', optional: false }] }));
+  const updateRequirement = (idx, patch) => setEditForm(p => ({ ...p, resourceRequirements: p.resourceRequirements.map((r, i) => (i === idx ? { ...r, ...patch } : r)) }));
+  const removeRequirement = (idx) => setEditForm(p => ({ ...p, resourceRequirements: p.resourceRequirements.filter((_, i) => i !== idx) }));
+
   const handleUpdateTopic = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
+      // Rows left without a name are dropped. Two items may not share a name: a student's answer is
+      // stored under the name, so both rows would show and overwrite the same answer.
+      const resourceRequirements = (editForm.resourceRequirements || []).filter(r => r.label?.trim());
+      const names = resourceRequirements.map(r => r.label.trim().toLocaleLowerCase('vi'));
+      const repeated = resourceRequirements.find((r, i) => names.indexOf(names[i]) !== i);
+      if (repeated) {
+        setFeedback({ isOpen: true, type: 'error', title: 'Trùng tên mục', message: `Có hai mục tự thêm cùng tên “${repeated.label.trim()}”. Đổi tên một mục rồi lưu lại.` });
+        return;
+      }
       const payload = {
         ...editForm,
+        resourceRequirements,
         submissionDeadline: editForm.submissionDeadline ? new Date(editForm.submissionDeadline).toISOString() : '',
         presentationDate: editForm.presentationDate ? new Date(editForm.presentationDate).toISOString() : ''
       };
@@ -229,6 +244,7 @@ export default function TopicDetailPage() {
       const data = await res.json();
       if (res.ok) {
         setTopic(data);
+        setEditForm(editFormFrom(data));
         setShowEdit(false);
         setFeedback({ isOpen: true, type: 'success', title: 'Đã lưu', message: 'Đã cập nhật cài đặt chủ đề.' });
       } else {
@@ -426,14 +442,12 @@ export default function TopicDetailPage() {
                     </div>
                   </div>
 
-                  {/* Row 3: Configs (Side-by-Side) */}
+                  {/* Row 3: comments and guest scoring | timings */}
                   <div className="grid grid-cols-1 gap-4 pt-2 lg:grid-cols-2">
-                    {/* Left: Permissions & Req */}
                     <div className="ui-subtle space-y-4 p-4">
                       <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                        <Edit3 className="h-4 w-4 text-blue-600" /> Quyền và yêu cầu nộp bài
+                        <MessageSquare className="h-4 w-4 text-blue-600" /> Bình luận và chấm điểm
                       </h3>
-
                       <div className="flex flex-wrap gap-x-5 gap-y-2">
                         <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
                           <input type="checkbox" className="rounded text-blue-600 focus:ring-blue-500" checked={editForm.presentationConfig?.allowComments ?? true} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, allowComments: e.target.checked } }))} />
@@ -450,119 +464,138 @@ export default function TopicDetailPage() {
                         <Input id="edit-max-comments" type="number" min="0" value={editForm.presentationConfig?.maxCommentsPerProject ?? 0} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, maxCommentsPerProject: Number(e.target.value) } }))} className="h-8 w-20 text-sm" placeholder="0" />
                         <span className="text-xs text-slate-500">0 = không giới hạn</span>
                       </div>
+                    </div>
 
-                      <div className="h-px bg-slate-200/70" />
-
-                      <div className="space-y-2">
-                        <div>
-                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Mục sinh viên cần nộp</p>
-                          <p className="text-xs text-slate-500">Đánh dấu mục cần nộp; ô bên cạnh là nhãn sinh viên nhìn thấy.</p>
+                    <div className="ui-subtle p-4">
+                      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
+                        <Clock className="h-4 w-4 text-blue-600" /> Thời lượng (phút)
+                      </h3>
+                      <div className="grid grid-cols-3 gap-2">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="edit-duration" className="text-xs text-slate-500">Mỗi dự án</Label>
+                          <Input id="edit-duration" type="number" min="1" value={editForm.presentationConfig?.durationPerProject || 10} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, durationPerProject: Number(e.target.value) } }))} className="h-8" />
                         </div>
-
-                        {/* Source Code */}
-                        <div className="flex flex-wrap items-center gap-2">
-                          <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
-                            <input type="checkbox" checked={editForm.submissionConfig.includeSourceCode} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeSourceCode: e.target.checked } }))} className="rounded" />
-                            Mã nguồn
-                          </label>
-                          <Input aria-label="Nhãn hiển thị cho mục mã nguồn" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.sourceCode, 'Mã nguồn')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, sourceCode: e.target.value } } }))} />
+                        <div className="space-y-1.5">
+                          <Label htmlFor="edit-question-duration" className="text-xs text-slate-500">Hỏi đáp</Label>
+                          <Input id="edit-question-duration" type="number" min="0" value={editForm.presentationConfig?.questionDuration || 5} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, questionDuration: Number(e.target.value) } }))} className="h-8" />
                         </div>
-
-                        {/* Thumbnail */}
-                        <div className="flex flex-wrap items-center gap-2">
-                          <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
-                            <input type="checkbox" checked={editForm.submissionConfig.includeThumbnail} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeThumbnail: e.target.checked } }))} className="rounded" />
-                            Ảnh bìa
-                          </label>
-                          <Input aria-label="Nhãn hiển thị cho mục ảnh bìa" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.thumbnail, 'Ảnh bìa')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, thumbnail: e.target.value } } }))} />
-                        </div>
-
-                        {/* Materials */}
-                        <div className="flex flex-wrap items-center gap-2">
-                          <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
-                            <input type="checkbox" checked={editForm.submissionConfig.includeMaterials} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeMaterials: e.target.checked } }))} className="rounded" />
-                            Tài liệu bổ sung
-                          </label>
-                          <Input aria-label="Nhãn hiển thị cho mục tài liệu bổ sung" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.materials, 'Tài liệu bổ sung')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, materials: e.target.value } } }))} />
-                        </div>
-
-                        {/* Group Name */}
-                        <div className="-ml-2 flex w-fit flex-wrap items-center gap-2 rounded-lg bg-blue-50 px-2 py-1">
-                          <label className="flex min-w-[142px] cursor-pointer items-center gap-1.5 text-sm font-medium text-blue-700">
-                            <input type="checkbox" checked={editForm.submissionConfig.includeGroupName} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeGroupName: e.target.checked } }))} className="rounded" />
-                            Tên nhóm
-                          </label>
-                          <Input aria-label="Nhãn hiển thị cho mục tên nhóm" className="h-8 w-48 border-blue-200 bg-white text-xs text-blue-800" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.groupName, 'Nhóm')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, groupName: e.target.value } } }))} />
-                        </div>
-
-                        <div className="h-px w-full bg-slate-200/50" />
-
-                        {/* Video */}
-                        <div className="flex flex-wrap items-center gap-2">
-                          <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
-                            <input type="checkbox" checked={editForm.submissionConfig.includeVideo !== false} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeVideo: e.target.checked } }))} className="rounded" />
-                            Video demo
-                          </label>
-                          <Input aria-label="Nhãn hiển thị cho mục video demo" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.video, 'Video demo')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, video: e.target.value } } }))} />
-                        </div>
-
-                        {/* Presentation */}
-                        <div className="flex flex-wrap items-center gap-2">
-                          <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
-                            <input type="checkbox" checked={editForm.submissionConfig.includePresentation !== false} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includePresentation: e.target.checked } }))} className="rounded" />
-                            Slide thuyết trình
-                          </label>
-                          <Input aria-label="Nhãn hiển thị cho mục slide thuyết trình" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.presentation, 'Slide thuyết trình')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, presentation: e.target.value } } }))} />
+                        <div className="space-y-1.5">
+                          <Label htmlFor="edit-break-duration" className="text-xs text-slate-500">Nghỉ giữa lượt</Label>
+                          <Input id="edit-break-duration" type="number" min="0" value={editForm.presentationConfig?.breakDuration || 2} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, breakDuration: Number(e.target.value) } }))} className="h-8" />
                         </div>
                       </div>
                     </div>
+                  </div>
 
-                    {/* Right: Presentation Timings */}
-                    <div className="ui-subtle space-y-5 p-4">
-                      <div>
-                        <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
-                          <Clock className="h-4 w-4 text-blue-600" /> Thời lượng (phút)
-                        </h3>
-                        <div className="grid grid-cols-3 gap-2">
-                          <div className="space-y-1.5">
-                            <Label htmlFor="edit-duration" className="text-xs text-slate-500">Mỗi dự án</Label>
-                            <Input id="edit-duration" type="number" min="1" value={editForm.presentationConfig?.durationPerProject || 10} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, durationPerProject: Number(e.target.value) } }))} className="h-8" />
-                          </div>
-                          <div className="space-y-1.5">
-                            <Label htmlFor="edit-question-duration" className="text-xs text-slate-500">Hỏi đáp</Label>
-                            <Input id="edit-question-duration" type="number" min="0" value={editForm.presentationConfig?.questionDuration || 5} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, questionDuration: Number(e.target.value) } }))} className="h-8" />
-                          </div>
-                          <div className="space-y-1.5">
-                            <Label htmlFor="edit-break-duration" className="text-xs text-slate-500">Nghỉ giữa lượt</Label>
-                            <Input id="edit-break-duration" type="number" min="0" value={editForm.presentationConfig?.breakDuration || 2} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, breakDuration: Number(e.target.value) } }))} className="h-8" />
-                          </div>
-                        </div>
+                  {/* Row 4: what students hand in. The built-in items, then the teacher's own (poster, báo cáo…). */}
+                  <div className="ui-subtle space-y-4 p-4">
+                    <div>
+                      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                        <FileText className="h-4 w-4 text-blue-600" /> Mục sinh viên cần nộp
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-500">Đánh dấu mục cần nộp; ô bên cạnh là nhãn sinh viên nhìn thấy.</p>
+                    </div>
+
+                    <div className="grid gap-x-8 gap-y-2 xl:grid-cols-2">
+                      {/* Source Code */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
+                          <input type="checkbox" checked={editForm.submissionConfig.includeSourceCode} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeSourceCode: e.target.checked } }))} className="rounded" />
+                          Mã nguồn
+                        </label>
+                        <Input aria-label="Nhãn hiển thị cho mục mã nguồn" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.sourceCode, 'Mã nguồn')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, sourceCode: e.target.value } } }))} />
                       </div>
 
-                      <div>
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tài liệu yêu cầu</h4>
-                          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs text-blue-700" onClick={() => setEditForm(p => ({ ...p, resourceRequirements: [...(p.resourceRequirements || []), { label: '', type: 'url' }] }))}>+ Thêm</Button>
-                        </div>
-                        <div className="max-h-60 space-y-2 overflow-y-auto">
-                          {editForm.resourceRequirements?.map((req, idx) => (
-                            <div key={idx} className="flex flex-wrap items-center gap-2">
-                              <Input aria-label={`Tên tài liệu ${idx + 1}`} value={req.label} onChange={(e) => { const newReqs = [...editForm.resourceRequirements]; newReqs[idx] = { ...newReqs[idx], label: e.target.value }; setEditForm(p => ({ ...p, resourceRequirements: newReqs })); }} className="h-8 min-w-[8rem] flex-1 text-xs" placeholder="Tên tài liệu" />
-                              <select aria-label={`Loại tài liệu ${idx + 1}`} value={req.type} onChange={(e) => { const newReqs = [...editForm.resourceRequirements]; newReqs[idx] = { ...newReqs[idx], type: e.target.value }; setEditForm(p => ({ ...p, resourceRequirements: newReqs })); }} className="h-8 w-36 rounded-md border border-input bg-white/75 px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                                <option value="url">Liên kết</option><option value="pdf">PDF</option><option value="image">Hình ảnh</option><option value="video">Video</option><option value="presentation">Bài thuyết trình</option>
-                              </select>
-                              <label className="flex cursor-pointer items-center gap-1">
-                                <input type="checkbox" checked={req.optional || false} onChange={(e) => { const newReqs = [...editForm.resourceRequirements]; newReqs[idx] = { ...newReqs[idx], optional: e.target.checked }; setEditForm(p => ({ ...p, resourceRequirements: newReqs })); }} className="h-3.5 w-3.5 rounded text-blue-600" />
-                                <span className="text-xs text-slate-600">Không bắt buộc</span>
-                              </label>
-                              <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-red-500 hover:bg-red-50 hover:text-red-600" aria-label={`Xóa tài liệu ${idx + 1}`} title="Xóa tài liệu" onClick={() => { const newReqs = editForm.resourceRequirements.filter((_, i) => i !== idx); setEditForm(p => ({ ...p, resourceRequirements: newReqs })); }}>
-                                <X />
-                              </Button>
-                            </div>
-                          ))}
-                          {!editForm.resourceRequirements?.length && <p className="text-xs italic text-slate-500">Chưa yêu cầu tài liệu nào.</p>}
-                        </div>
+                      {/* Thumbnail */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
+                          <input type="checkbox" checked={editForm.submissionConfig.includeThumbnail} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeThumbnail: e.target.checked } }))} className="rounded" />
+                          Ảnh bìa
+                        </label>
+                        <Input aria-label="Nhãn hiển thị cho mục ảnh bìa" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.thumbnail, 'Ảnh bìa')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, thumbnail: e.target.value } } }))} />
                       </div>
+
+                      {/* Materials */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
+                          <input type="checkbox" checked={editForm.submissionConfig.includeMaterials} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeMaterials: e.target.checked } }))} className="rounded" />
+                          Tài liệu bổ sung
+                        </label>
+                        <Input aria-label="Nhãn hiển thị cho mục tài liệu bổ sung" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.materials, 'Tài liệu bổ sung')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, materials: e.target.value } } }))} />
+                      </div>
+
+                      {/* Group Name */}
+                      <div className="-ml-2 flex w-fit flex-wrap items-center gap-2 rounded-lg bg-blue-50 px-2 py-1">
+                        <label className="flex min-w-[142px] cursor-pointer items-center gap-1.5 text-sm font-medium text-blue-700">
+                          <input type="checkbox" checked={editForm.submissionConfig.includeGroupName} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeGroupName: e.target.checked } }))} className="rounded" />
+                          Tên nhóm
+                        </label>
+                        <Input aria-label="Nhãn hiển thị cho mục tên nhóm" className="h-8 w-48 border-blue-200 bg-white text-xs text-blue-800" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.groupName, 'Nhóm')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, groupName: e.target.value } } }))} />
+                      </div>
+
+                      {/* Video */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
+                          <input type="checkbox" checked={editForm.submissionConfig.includeVideo !== false} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeVideo: e.target.checked } }))} className="rounded" />
+                          Video demo
+                        </label>
+                        <Input aria-label="Nhãn hiển thị cho mục video demo" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.video, 'Video demo')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, video: e.target.value } } }))} />
+                      </div>
+
+                      {/* Presentation */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
+                          <input type="checkbox" checked={editForm.submissionConfig.includePresentation !== false} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includePresentation: e.target.checked } }))} className="rounded" />
+                          Slide thuyết trình
+                        </label>
+                        <Input aria-label="Nhãn hiển thị cho mục slide thuyết trình" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.presentation, 'Slide thuyết trình')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, presentation: e.target.value } } }))} />
+                      </div>
+                    </div>
+
+                    <div className="h-px bg-slate-200/70" />
+
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Mục tự thêm</h4>
+                          <p className="text-xs text-slate-500">Ví dụ: poster, cuốn báo cáo. Đặt tên mục và chọn loại tài liệu sinh viên nộp.</p>
+                        </div>
+                        <Button type="button" size="sm" variant="outline" onClick={addRequirement}>
+                          <Plus /> Thêm mục
+                        </Button>
+                      </div>
+
+                      {editForm.resourceRequirements?.map((req, idx) => (
+                        <div key={idx} className="flex flex-wrap items-center gap-2">
+                          <Input
+                            aria-label={`Tên mục tự thêm ${idx + 1}`}
+                            // A row just added has no name yet: put the cursor in it.
+                            autoFocus={!req.label}
+                            value={req.label}
+                            onChange={(e) => updateRequirement(idx, { label: e.target.value })}
+                            className="h-9 min-w-[10rem] flex-1"
+                            placeholder="Tên mục, ví dụ: Poster"
+                          />
+                          <select
+                            aria-label={`Loại tài liệu của mục ${idx + 1}`}
+                            value={req.type || 'url'}
+                            onChange={(e) => updateRequirement(idx, { type: e.target.value })}
+                            className="h-9 w-44 rounded-md border border-input bg-white/75 px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                          >
+                            {Object.entries(RESOURCE_TYPE_LABEL).map(([value, label]) => (
+                              <option key={value} value={value}>{label}</option>
+                            ))}
+                          </select>
+                          <label className="flex cursor-pointer items-center gap-1.5 text-sm text-slate-600">
+                            <input type="checkbox" checked={req.optional || false} onChange={(e) => updateRequirement(idx, { optional: e.target.checked })} className="rounded" />
+                            Không bắt buộc
+                          </label>
+                          <Button type="button" size="icon" variant="ghost" className="h-9 w-9 text-red-500 hover:bg-red-50 hover:text-red-600" aria-label={`Xóa mục ${idx + 1}`} title="Xóa mục" onClick={() => removeRequirement(idx)}>
+                            <X />
+                          </Button>
+                        </div>
+                      ))}
+                      {!editForm.resourceRequirements?.length && <p className="text-xs italic text-slate-500">Chưa có mục tự thêm.</p>}
                     </div>
                   </div>
                 </TabsContent>
