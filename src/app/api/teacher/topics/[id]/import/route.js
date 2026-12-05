@@ -17,14 +17,14 @@ async function requireTeacher() {
 export async function POST(request, { params }) {
     const session = await requireTeacher();
     if (!session) {
-        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 403 });
     }
 
     const { id: topicId } = await params;
     const { projects } = await request.json();
 
     if (!projects || !Array.isArray(projects)) {
-        return NextResponse.json({ error: 'Invalid data format' }, { status: 400 });
+        return NextResponse.json({ error: 'Dữ liệu không đúng định dạng.' }, { status: 400 });
     }
 
     await connectToDB();
@@ -38,7 +38,7 @@ export async function POST(request, { params }) {
         session.user.role === 'admin'
     );
     if (!canImport) {
-        return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
+        return NextResponse.json({ error: 'Không tìm thấy chủ đề.' }, { status: 404 });
     }
 
     // 1. Collect all emails to look up
@@ -65,7 +65,7 @@ export async function POST(request, { params }) {
         try {
             // Basic validation
             if (!p.projectName) {
-                errors.push({ project: p, error: 'Missing Project Name' });
+                errors.push({ project: p, error: 'Thiếu tên dự án.' });
                 continue;
             }
 

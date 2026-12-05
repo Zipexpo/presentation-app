@@ -4,7 +4,7 @@ import { Resend } from 'resend';
  * Sender for every email. Resend's sandbox address only delivers to the Resend account owner, so
  * without EMAIL_FROM on a verified domain students never receive activation or reset links.
  */
-const FROM = process.env.EMAIL_FROM || 'Presentation App <onboarding@resend.dev>';
+const FROM = process.env.EMAIL_FROM || 'PresentX <onboarding@resend.dev>';
 if (!process.env.EMAIL_FROM) {
   console.error('[email] EMAIL_FROM is not set: falling back to onboarding@resend.dev, which only delivers to the Resend account owner.');
 }
@@ -20,7 +20,7 @@ export const sendAccountCreationEmail = async (email, name, password, teacherNam
     const { data, error } = await resend.emails.send({
       from: FROM,
       to: [email],
-      subject: 'Welcome to Presentation App - Your Account Details',
+      subject: 'Thông tin tài khoản PresentX của bạn',
       react: AccountCreationEmail({
         name,
         email,
@@ -50,7 +50,7 @@ export const sendPasswordChangedEmail = async (email, name) => {
     const { data, error } = await resend.emails.send({
       from: FROM,
       to: [email],
-      subject: 'Security Alert: Password Changed',
+      subject: 'Cảnh báo bảo mật: mật khẩu của bạn vừa được đổi',
       react: PasswordChangedEmail({
         name,
         email

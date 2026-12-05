@@ -1,6 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { Globe2 } from 'lucide-react';
+import { PageHeader } from '@/components/app/PageHeader';
+import { Panel } from '@/components/app/Panel';
 import { DomainTable } from '@/components/admin/DomainTable';
 import { AddDomainForm } from '@/components/admin/AddDomainForm';
 
@@ -23,42 +26,47 @@ export default function DomainManagementPage() {
     fetchDomains();
   }, []);
 
+  // Errors go back to AddDomainForm, which shows them and keeps what was typed. They used to be
+  // swallowed here, so the form cleared itself as if the domain had been added.
   const handleAddDomain = async (domainData) => {
-    try {
-      const response = await fetch('/api/admin/domains', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(domainData),
-      });
-      
-      if (!response.ok) {
-        throw new Error('Failed to add domain');
-      }
-      
-      const newDomain = await response.json();
-      setDomains([...domains, newDomain]);
-    } catch (error) {
-      console.error('Error adding domain:', error);
+    const response = await fetch('/api/admin/domains', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(domainData),
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Không thêm được tên miền. Vui lòng thử lại.');
     }
+
+    setDomains((prev) => [...prev, data]);
   };
 
   return (
-    <div className="container mx-auto py-6">
-      <h1 className="text-2xl font-bold mb-6">Allowed Domains Management</h1>
-      
-      <div className="grid gap-6">
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-xl font-semibold mb-4">Add New Domain</h2>
+    <>
+      <PageHeader
+        title="Tên miền email"
+        description="Chọn tên miền email nào được nhận vai trò giảng viên hay sinh viên."
+      />
+
+      <div className="grid items-start gap-6 xl:grid-cols-3">
+        <Panel title="Thêm tên miền">
           <AddDomainForm onSubmit={handleAddDomain} />
-        </div>
-        
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-xl font-semibold mb-4">Allowed Domains</h2>
+        </Panel>
+
+        <Panel
+          className="xl:col-span-2"
+          title="Tên miền được phép"
+          description={!loading && domains?.length ? `${domains.length} tên miền` : undefined}
+          icon={Globe2}
+          padded={false}
+        >
           <DomainTable domains={domains} loading={loading} />
-        </div>
+        </Panel>
       </div>
-    </div>
+    </>
   );
 }

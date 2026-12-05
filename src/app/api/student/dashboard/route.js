@@ -11,7 +11,7 @@ import User from '@/models/User';
 export async function GET(request) {
     const session = await getServerSession(authOptions);
     if (!session || session.user.role !== 'student') {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 401 });
     }
 
     try {
@@ -55,6 +55,6 @@ export async function GET(request) {
 
     } catch (error) {
         console.error('Dashboard API Error:', error);
-        return NextResponse.json({ error: 'Server error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }

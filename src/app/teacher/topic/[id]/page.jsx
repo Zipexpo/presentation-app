@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
   DialogContent,
@@ -16,8 +17,75 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import FeedbackModal from '@/components/ui/FeedbackModal'
 import PresetManager from '@/components/teacher/PresetManager'
 import EvaluationEditor from '@/components/teacher/EvaluationEditor'
-import { ExternalLink, Video, FileText, ImageIcon, Calendar, Clock, Edit3, ArrowLeft, LayoutGrid, List, Search, Filter, Plus, X, AlertTriangle, Trash2, Share2, Download } from 'lucide-react'
+import { showLabel } from '@/lib/submissionLabels'
+import { PageHeader } from '@/components/app/PageHeader'
+import { Panel } from '@/components/app/Panel'
+import { EmptyState } from '@/components/app/EmptyState'
+import { LoadingState } from '@/components/app/LoadingState'
+import { FileField } from '@/components/app/FileField'
+import { ExternalLink, Video, FileText, ImageIcon, Calendar, Clock, Edit3, LayoutGrid, List, Search, Plus, X, AlertTriangle, Trash2, Share2, Download, Copy, Link2, Upload, FolderOpen, Users, Code2 } from 'lucide-react'
 import { getGoogleDriveDirectLink, getGoogleDrivePreviewLink } from '@/lib/utils'
+
+// Display labels only: the stored values (url, pdf, …) stay in English because code compares them.
+const RESOURCE_TYPE_LABEL = {
+  url: 'Liên kết',
+  pdf: 'PDF',
+  image: 'Hình ảnh',
+  video: 'Video',
+  presentation: 'Bài thuyết trình',
+}
+
+const selectClass =
+  'h-9 w-full rounded-md border border-input bg-white/75 px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+
+// A local datetime-local value ("2026-12-05T14:30") for a stored date.
+const toLocalInput = (value) => {
+  if (!value) return ''
+  const d = new Date(value)
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
+  return d.toISOString().slice(0, 16)
+}
+
+/**
+ * The edit form for a topic as it was saved. It works on a deep copy: the editors change some
+ * nested objects in place, which used to change the read-only panels while typing, and
+ * "Hủy chỉnh sửa" rebuilds the form from here so a cancelled edit is really dropped.
+ */
+function editFormFrom(savedTopic) {
+  const topic = JSON.parse(JSON.stringify(savedTopic))
+
+  // Auto-migrate Logic
+  let presConfig = topic.presentationConfig || { durationPerProject: 10, gradingRubric: [], gradingType: 'survey', surveyQuestions: [], surveyWeight: 1, specialEvaluationConfig: { weight: 1 } };
+
+  if ((!presConfig.gradingType || presConfig.gradingType === 'rubric') && presConfig.gradingRubric?.length > 0 && (!presConfig.surveyQuestions || presConfig.surveyQuestions.length === 0)) {
+    // Migrate Rubric to Survey
+    const newSurvey = presConfig.gradingRubric.map(r => ({
+      type: 'scale',
+      question: r.label,
+      scaleConfig: { min: 1, max: r.maxScore || 10, minLabel: 'Kém', maxLabel: 'Xuất sắc' }
+    }));
+    presConfig = { ...presConfig, gradingType: 'survey', surveyQuestions: newSurvey };
+  } else if (!presConfig.gradingType) {
+    presConfig.gradingType = 'survey';
+  }
+
+  return {
+    title: topic.title,
+    description: topic.description,
+    submissionDeadline: toLocalInput(topic.submissionDeadline),
+    presentationDate: toLocalInput(topic.presentationDate),
+    submissionConfig: {
+      ...{
+        includeSourceCode: false, includeThumbnail: false, includeMaterials: false, includeGroupName: false, includeVideo: true, includePresentation: true,
+        labels: { sourceCode: 'Source Code', thumbnail: 'Thumbnail', materials: 'Additional Materials', groupName: 'Group Name', video: 'Demo Video', presentation: 'Presentation Slides' }
+      },
+      ...(topic.submissionConfig || {})
+    },
+    resourceRequirements: topic.resourceRequirements || [],
+    presentationConfig: presConfig,
+    classId: topic.classId || ''
+  }
+}
 
 export default function TopicDetailPage() {
   const { id } = useParams()
@@ -34,6 +102,14 @@ export default function TopicDetailPage() {
   // UI Feedback State
   const [feedback, setFeedback] = useState({ isOpen: false, type: 'info', title: '', message: '' });
   const [confirmModal, setConfirmModal] = useState({ isOpen: false, message: '', onConfirm: null });
+  // The project CSV waiting to be confirmed. Clearing it clears the file picker too, so the same
+  // (corrected) file can be chosen again.
+  const [csvName, setCsvName] = useState('');
+  // Closing the confirmation without confirming also lets go of that CSV.
+  const dismissConfirm = () => {
+    setConfirmModal(p => ({ ...p, isOpen: false }));
+    setCsvName('');
+  };
 
   const [form, setForm] = useState({
     projectName: '',
@@ -99,39 +175,9 @@ export default function TopicDetailPage() {
           setInvitedTeachers(dataTopic.topic.invitedTeachers || []);
 
           // Populate edit form
-          // Auto-migrate Logic
-          let presConfig = dataTopic.topic.presentationConfig || { durationPerProject: 10, gradingRubric: [], gradingType: 'survey', surveyQuestions: [], surveyWeight: 1, specialEvaluationConfig: { weight: 1 } };
-
-          if ((!presConfig.gradingType || presConfig.gradingType === 'rubric') && presConfig.gradingRubric?.length > 0 && (!presConfig.surveyQuestions || presConfig.surveyQuestions.length === 0)) {
-            // Migrate Rubric to Survey
-            const newSurvey = presConfig.gradingRubric.map(r => ({
-              type: 'scale',
-              question: r.label,
-              scaleConfig: { min: 1, max: r.maxScore || 10, minLabel: 'Poor', maxLabel: 'Excellent' }
-            }));
-            presConfig = { ...presConfig, gradingType: 'survey', surveyQuestions: newSurvey };
-          } else if (!presConfig.gradingType) {
-            presConfig.gradingType = 'survey';
-          }
-
-          setEditForm({
-            title: dataTopic.topic.title,
-            description: dataTopic.topic.description,
-            submissionDeadline: dataTopic.topic.submissionDeadline ? (() => { const d = new Date(dataTopic.topic.submissionDeadline); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); })() : '',
-            presentationDate: dataTopic.topic.presentationDate ? (() => { const d = new Date(dataTopic.topic.presentationDate); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); })() : '',
-            submissionConfig: {
-              ...{
-                includeSourceCode: false, includeThumbnail: false, includeMaterials: false, includeGroupName: false, includeVideo: true, includePresentation: true,
-                labels: { sourceCode: 'Source Code', thumbnail: 'Thumbnail', materials: 'Additional Materials', groupName: 'Group Name', video: 'Demo Video', presentation: 'Presentation Slides' }
-              },
-              ...(dataTopic.topic.submissionConfig || {})
-            },
-            resourceRequirements: dataTopic.topic.resourceRequirements || [],
-            presentationConfig: presConfig,
-            classId: dataTopic.topic.classId || ''
-          });
+          setEditForm(editFormFrom(dataTopic.topic));
         } else {
-          setError(dataTopic.error || 'Failed to load topic')
+          setError(dataTopic.error || 'Không tải được chủ đề. Vui lòng thử lại.')
         }
       } finally {
         setLoading(false)
@@ -184,13 +230,13 @@ export default function TopicDetailPage() {
       if (res.ok) {
         setTopic(data);
         setShowEdit(false);
-        setFeedback({ isOpen: true, type: 'success', title: 'Success', message: 'Topic settings updated successfully.' });
+        setFeedback({ isOpen: true, type: 'success', title: 'Đã lưu', message: 'Đã cập nhật cài đặt chủ đề.' });
       } else {
-        setFeedback({ isOpen: true, type: 'error', title: 'Update Failed', message: data.error || 'Could not update topic.' });
+        setFeedback({ isOpen: true, type: 'error', title: 'Không lưu được', message: data.error || 'Không cập nhật được chủ đề. Vui lòng thử lại.' });
       }
     } catch (err) {
       console.error(err);
-      setFeedback({ isOpen: true, type: 'error', title: 'Error', message: 'An unexpected error occurred.' });
+      setFeedback({ isOpen: true, type: 'error', title: 'Lỗi', message: 'Đã có lỗi xảy ra. Vui lòng thử lại.' });
     } finally {
       setSaving(false);
     }
@@ -217,7 +263,7 @@ export default function TopicDetailPage() {
       })
       const data = await res.json()
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to add project')
+        throw new Error(data.error || 'Không thêm được dự án. Vui lòng thử lại.')
       }
       setProjects((prev) => [...prev, data])
       setForm({ projectName: '', groupNumber: '' })
@@ -249,12 +295,12 @@ export default function TopicDetailPage() {
     const s = Math.floor((diff / 1000) % 60);
 
     if (d > 0) {
-      return <span className="text-6xl font-bold text-slate-400">{d}D</span>;
+      return <span className="text-4xl font-bold tabular-nums text-slate-400">{d}<span className="ml-1 text-base font-semibold">ngày</span></span>;
     }
     if (h > 0) {
-      return <span className="text-5xl font-bold text-lime-500">{h}h</span>;
+      return <span className="text-4xl font-bold tabular-nums text-amber-500">{h}<span className="ml-1 text-base font-semibold">giờ</span></span>;
     }
-    return <span className="text-5xl font-bold text-red-500">{m}m {s}s</span>;
+    return <span className="text-3xl font-bold tabular-nums text-red-500">{m}<span className="ml-1 text-base font-semibold">phút</span> {s}<span className="ml-1 text-base font-semibold">giây</span></span>;
   };
 
   // Invite Handlers
@@ -267,280 +313,310 @@ export default function TopicDetailPage() {
       });
       if (res.ok) {
         setInvitedTeachers(newInvites);
-        setFeedback({ isOpen: true, type: 'success', title: 'Invites Updated', message: 'Topic sharing settings saved.' });
+        setFeedback({ isOpen: true, type: 'success', title: 'Đã cập nhật', message: 'Đã lưu danh sách giảng viên được mời.' });
         setShowShareDialog(false);
       } else {
-        throw new Error('Failed to update invites');
+        throw new Error('Không cập nhật được danh sách mời. Vui lòng thử lại.');
       }
     } catch (err) {
-      setFeedback({ isOpen: true, type: 'error', title: 'Error', message: err.message });
+      setFeedback({ isOpen: true, type: 'error', title: 'Lỗi', message: err.message });
     }
   };
 
-  if (loading) return <div className="p-10 text-center text-slate-500 animate-pulse">Loading topic details...</div>
-  if (!topic) return <div className="p-10 text-center text-red-500 font-bold">{error || 'Topic not found'}</div>
+  if (loading) return <LoadingState fullPage label="Đang tải chủ đề…" />
+  if (!topic) return (
+    <>
+      <PageHeader title="Không mở được chủ đề" back={{ href: '/teacher/topics', label: 'Chủ đề' }} />
+      <div role="alert" className="rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700">
+        {error || 'Không tìm thấy chủ đề.'}
+      </div>
+    </>
+  )
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8">
+    <div className="space-y-6">
       {/* Header Section */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <button onClick={() => router.push('/teacher/topics')} className="text-sm font-medium text-slate-500 hover:text-blue-600 flex items-center gap-1 mb-2 transition-colors">
-            <ArrowLeft className="w-4 h-4" /> Back to Topics
-          </button>
-          <h1 className="text-3xl font-bold text-slate-900">{topic.title}</h1>
-          <p className="text-slate-600 mt-1 max-w-2xl">{topic.description}</p>
-        </div>
-        <div className="flex gap-2">
-          {isOwner ? (
-            <>
-              <Button onClick={() => setShowShareDialog(true)} className="bg-blue-100 text-blue-700 hover:bg-blue-200 border border-blue-200 shadow-sm">
-                <Share2 className="w-4 h-4 mr-2" />
-                Share Topic
-              </Button>
-              <Button onClick={() => setShowEdit(!showEdit)} className="bg-white/50 text-slate-700 hover:bg-white border-none shadow-sm backdrop-blur-sm">
-                <Edit3 className="w-4 h-4 mr-2" />
-                {showEdit ? 'Cancel Edit' : 'Edit Topic'}
-              </Button>
-            </>
-          ) : (
-            <div className="flex items-center gap-2 bg-amber-50 text-amber-700 px-3 py-1.5 rounded-lg border border-amber-200 text-sm font-medium">
-              <AlertTriangle className="w-4 h-4" /> Read Only View
-            </div>
-          )}
-          <Button onClick={() => router.push(`/presentation/${id}`)} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-200">
-            <Video className="w-4 h-4 mr-2" /> Start Presentation
-          </Button>
-          <Button onClick={() => window.open(`/api/topic/${id}/export-scores`, '_blank')} className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-200">
-            <Download className="w-4 h-4 mr-2" /> Download Scores
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        className="mb-0"
+        title={topic.title}
+        description={topic.description}
+        back={{ href: '/teacher/topics', label: 'Chủ đề' }}
+        actions={
+          <>
+            {isOwner ? (
+              <>
+                <Button variant="outline" onClick={() => setShowShareDialog(true)}>
+                  <Share2 />
+                  Chia sẻ chủ đề
+                </Button>
+                <Button
+                  variant={showEdit ? 'secondary' : 'outline'}
+                  onClick={() => {
+                    // Cancelling drops what was typed; it used to stay and could be saved later.
+                    if (showEdit) setEditForm(editFormFrom(topic));
+                    setShowEdit(!showEdit);
+                  }}
+                  aria-expanded={showEdit}
+                >
+                  <Edit3 />
+                  {showEdit ? 'Hủy chỉnh sửa' : 'Sửa chủ đề'}
+                </Button>
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200">
+                <AlertTriangle className="h-3.5 w-3.5" /> Chỉ xem
+              </span>
+            )}
+            <Button variant="outline" onClick={() => window.open(`/api/topic/${id}/export-scores`, '_blank')}>
+              <Download /> Xuất điểm
+            </Button>
+            <Button onClick={() => router.push(`/presentation/${id}`)}>
+              <Video /> Trình chiếu
+            </Button>
+          </>
+        }
+      />
 
       {/* Edit Form (Collapsible) */}
       {
         showEdit && (
-          <section className="glass-card p-4 md:p-6 border-l-4 border-blue-500 animate-in slide-in-from-top-4 fade-in duration-300">
-            <h2 className="text-lg font-semibold mb-4">Edit Topic Settings</h2>
+          <Panel
+            title="Cài đặt chủ đề"
+            description="Thông tin chung, cách chấm điểm và đánh giá riêng của người chấm được chỉ định."
+            icon={Edit3}
+          >
             <form onSubmit={handleUpdateTopic} className="space-y-4">
               <Tabs defaultValue="general" className="w-full">
-                <TabsList className="grid w-full grid-cols-3 mb-4">
-                  <TabsTrigger value="general">General</TabsTrigger>
-                  <TabsTrigger value="scoring">Scoring Method</TabsTrigger>
-                  <TabsTrigger value="targeted">Targeted Evaluation</TabsTrigger>
+                <TabsList className="mb-4 grid h-auto w-full grid-cols-3 bg-white/60 ring-1 ring-white/70">
+                  <TabsTrigger value="general" className="whitespace-normal">Thông tin chung</TabsTrigger>
+                  <TabsTrigger value="scoring" className="whitespace-normal">Chấm điểm</TabsTrigger>
+                  <TabsTrigger value="targeted" className="whitespace-normal">Đánh giá riêng</TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="general" className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <TabsContent value="general" className="space-y-4">
                   {/* Row 1: Basic Info */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="md:col-span-2">
-                      <Label className="text-xs font-bold text-slate-500 uppercase">Title</Label>
-                      <Input value={editForm.title} onChange={e => setEditForm({ ...editForm, title: e.target.value })} className="bg-white/50 border-slate-200 h-9" />
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <div className="space-y-1.5 md:col-span-2">
+                      <Label htmlFor="edit-title">Tên chủ đề</Label>
+                      <Input id="edit-title" value={editForm.title} onChange={e => setEditForm({ ...editForm, title: e.target.value })} />
                     </div>
-                    <div>
-                      <Label className="text-xs font-bold text-slate-500 uppercase">Linked Class</Label>
-                      <select value={editForm.classId} onChange={e => setEditForm({ ...editForm, classId: e.target.value })} className="flex h-9 w-full rounded-md border border-input bg-white/50 px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                        <option value="">-- No Class Restriction --</option>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-class">Lớp học liên kết</Label>
+                      <select id="edit-class" value={editForm.classId} onChange={e => setEditForm({ ...editForm, classId: e.target.value })} className={selectClass}>
+                        <option value="">— Không giới hạn lớp —</option>
                         {classes.map(cls => (<option key={cls._id} value={cls._id}>{cls.name}</option>))}
                       </select>
                     </div>
                   </div>
 
-                  <div>
-                    <Label className="text-xs font-bold text-slate-500 uppercase">Description</Label>
-                    <Input value={editForm.description} onChange={e => setEditForm({ ...editForm, description: e.target.value })} className="bg-white/50 border-slate-200 h-9" />
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-description">Mô tả</Label>
+                    <Input id="edit-description" value={editForm.description} onChange={e => setEditForm({ ...editForm, description: e.target.value })} />
                   </div>
 
                   {/* Row 2: Dates */}
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label className="text-xs font-bold text-slate-500 uppercase">Submission Deadline</Label>
-                      <Input type="datetime-local" value={editForm.submissionDeadline} onChange={e => setEditForm({ ...editForm, submissionDeadline: e.target.value })} className="bg-white/50 h-9" />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-deadline">Hạn nộp</Label>
+                      <Input id="edit-deadline" type="datetime-local" value={editForm.submissionDeadline} onChange={e => setEditForm({ ...editForm, submissionDeadline: e.target.value })} />
                     </div>
-                    <div>
-                      <Label className="text-xs font-bold text-slate-500 uppercase">Presentation Date</Label>
-                      <Input type="datetime-local" value={editForm.presentationDate} onChange={e => setEditForm({ ...editForm, presentationDate: e.target.value })} className="bg-white/50 h-9" />
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-presentation-date">Ngày thuyết trình</Label>
+                      <Input id="edit-presentation-date" type="datetime-local" value={editForm.presentationDate} onChange={e => setEditForm({ ...editForm, presentationDate: e.target.value })} />
                     </div>
                   </div>
 
                   {/* Row 3: Configs (Side-by-Side) */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+                  <div className="grid grid-cols-1 gap-4 pt-2 lg:grid-cols-2">
                     {/* Left: Permissions & Req */}
-                    <div className="space-y-3 bg-slate-50/50 p-3 rounded-lg border border-slate-100">
-                      <h3 className="text-xs font-bold text-slate-800 uppercase mb-2 flex items-center gap-2">
-                        <Edit3 className="w-3 h-3" /> Permissions & Requirements
+                    <div className="ui-subtle space-y-4 p-4">
+                      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                        <Edit3 className="h-4 w-4 text-blue-600" /> Quyền và yêu cầu nộp bài
                       </h3>
 
-                      <div className="flex flex-wrap gap-4">
-                        <label className="flex items-center gap-2 cursor-pointer text-sm">
+                      <div className="flex flex-wrap gap-x-5 gap-y-2">
+                        <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
                           <input type="checkbox" className="rounded text-blue-600 focus:ring-blue-500" checked={editForm.presentationConfig?.allowComments ?? true} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, allowComments: e.target.checked } }))} />
-                          <span>Allow Comments</span>
+                          <span>Cho phép bình luận</span>
                         </label>
-                        <label className="flex items-center gap-2 cursor-pointer text-sm">
+                        <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
                           <input type="checkbox" className="rounded text-blue-600 focus:ring-blue-500" checked={editForm.presentationConfig?.allowGuest ?? false} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, allowGuest: e.target.checked } }))} />
-                          <span>Guest Grading</span>
+                          <span>Cho phép khách chấm điểm</span>
                         </label>
                       </div>
 
-                      <div className="flex items-center gap-2 mt-2">
-                        <Label className="text-xs whitespace-nowrap">Max Comments/Project:</Label>
-                        <Input type="number" min="0" value={editForm.presentationConfig?.maxCommentsPerProject ?? 0} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, maxCommentsPerProject: Number(e.target.value) } }))} className="w-20 h-7 text-xs bg-white" placeholder="0=Inf" />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Label htmlFor="edit-max-comments" className="font-normal text-slate-700">Số bình luận tối đa mỗi dự án</Label>
+                        <Input id="edit-max-comments" type="number" min="0" value={editForm.presentationConfig?.maxCommentsPerProject ?? 0} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, maxCommentsPerProject: Number(e.target.value) } }))} className="h-8 w-20 text-sm" placeholder="0" />
+                        <span className="text-xs text-slate-500">0 = không giới hạn</span>
                       </div>
 
-                      <div className="h-px bg-slate-200 my-2" />
+                      <div className="h-px bg-slate-200/70" />
 
-                      <div className="flex flex-wrap gap-x-4 gap-y-2">
+                      <div className="space-y-2">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Mục sinh viên cần nộp</p>
+                          <p className="text-xs text-slate-500">Đánh dấu mục cần nộp; ô bên cạnh là nhãn sinh viên nhìn thấy.</p>
+                        </div>
+
                         {/* Source Code */}
-                        <div className="flex items-center gap-2">
-                          <label className="flex items-center gap-1.5 cursor-pointer text-sm text-slate-600 min-w-[140px]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
                             <input type="checkbox" checked={editForm.submissionConfig.includeSourceCode} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeSourceCode: e.target.checked } }))} className="rounded" />
-                            Source Code
+                            Mã nguồn
                           </label>
-                          <Input className="h-6 text-xs w-[120px] bg-white" placeholder="Label" value={editForm.submissionConfig.labels?.sourceCode || 'Source Code'} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, sourceCode: e.target.value } } }))} />
+                          <Input aria-label="Nhãn hiển thị cho mục mã nguồn" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.sourceCode, 'Mã nguồn')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, sourceCode: e.target.value } } }))} />
                         </div>
 
                         {/* Thumbnail */}
-                        <div className="flex items-center gap-2">
-                          <label className="flex items-center gap-1.5 cursor-pointer text-sm text-slate-600 min-w-[140px]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
                             <input type="checkbox" checked={editForm.submissionConfig.includeThumbnail} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeThumbnail: e.target.checked } }))} className="rounded" />
-                            Thumbnail
+                            Ảnh bìa
                           </label>
-                          <Input className="h-6 text-xs w-[120px] bg-white" placeholder="Label" value={editForm.submissionConfig.labels?.thumbnail || 'Thumbnail'} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, thumbnail: e.target.value } } }))} />
+                          <Input aria-label="Nhãn hiển thị cho mục ảnh bìa" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.thumbnail, 'Ảnh bìa')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, thumbnail: e.target.value } } }))} />
                         </div>
 
                         {/* Materials */}
-                        <div className="flex items-center gap-2">
-                          <label className="flex items-center gap-1.5 cursor-pointer text-sm text-slate-600 min-w-[140px]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
                             <input type="checkbox" checked={editForm.submissionConfig.includeMaterials} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeMaterials: e.target.checked } }))} className="rounded" />
-                            Materials
+                            Tài liệu bổ sung
                           </label>
-                          <Input className="h-6 text-xs w-[120px] bg-white" placeholder="Label" value={editForm.submissionConfig.labels?.materials || 'Additional Materials'} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, materials: e.target.value } } }))} />
+                          <Input aria-label="Nhãn hiển thị cho mục tài liệu bổ sung" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.materials, 'Tài liệu bổ sung')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, materials: e.target.value } } }))} />
                         </div>
 
                         {/* Group Name */}
-                        <div className="flex items-center gap-2 bg-blue-50 py-1 px-2 rounded-lg -ml-2 w-fit">
-                          <label className="flex items-center gap-1.5 cursor-pointer text-sm text-blue-600 font-medium min-w-[132px]">
+                        <div className="-ml-2 flex w-fit flex-wrap items-center gap-2 rounded-lg bg-blue-50 px-2 py-1">
+                          <label className="flex min-w-[142px] cursor-pointer items-center gap-1.5 text-sm font-medium text-blue-700">
                             <input type="checkbox" checked={editForm.submissionConfig.includeGroupName} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeGroupName: e.target.checked } }))} className="rounded" />
-                            Group Name
+                            Tên nhóm
                           </label>
-                          <Input className="h-6 text-xs w-[120px] bg-white border-blue-200 text-blue-800" placeholder="Label" value={editForm.submissionConfig.labels?.groupName || 'Group Name'} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, groupName: e.target.value } } }))} />
+                          <Input aria-label="Nhãn hiển thị cho mục tên nhóm" className="h-8 w-48 border-blue-200 bg-white text-xs text-blue-800" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.groupName, 'Nhóm')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, groupName: e.target.value } } }))} />
                         </div>
 
-                        <div className="w-full h-px bg-slate-200/50 my-1" />
+                        <div className="h-px w-full bg-slate-200/50" />
 
                         {/* Video */}
-                        <div className="flex items-center gap-2">
-                          <label className="flex items-center gap-1.5 cursor-pointer text-sm text-slate-600 min-w-[140px]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
                             <input type="checkbox" checked={editForm.submissionConfig.includeVideo !== false} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includeVideo: e.target.checked } }))} className="rounded" />
-                            Demo Video
+                            Video demo
                           </label>
-                          <Input className="h-6 text-xs w-[120px] bg-white" placeholder="Label" value={editForm.submissionConfig.labels?.video || 'Demo Video'} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, video: e.target.value } } }))} />
+                          <Input aria-label="Nhãn hiển thị cho mục video demo" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.video, 'Video demo')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, video: e.target.value } } }))} />
                         </div>
 
                         {/* Presentation */}
-                        <div className="flex items-center gap-2">
-                          <label className="flex items-center gap-1.5 cursor-pointer text-sm text-slate-600 min-w-[140px]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="flex min-w-[150px] cursor-pointer items-center gap-1.5 text-sm text-slate-700">
                             <input type="checkbox" checked={editForm.submissionConfig.includePresentation !== false} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, includePresentation: e.target.checked } }))} className="rounded" />
-                            Presentation Slides
+                            Slide thuyết trình
                           </label>
-                          <Input className="h-6 text-xs w-[120px] bg-white" placeholder="Label" value={editForm.submissionConfig.labels?.presentation || 'Presentation Slides'} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, presentation: e.target.value } } }))} />
+                          <Input aria-label="Nhãn hiển thị cho mục slide thuyết trình" className="h-8 w-48 text-xs" placeholder="Nhãn hiển thị" value={showLabel(editForm.submissionConfig.labels?.presentation, 'Slide thuyết trình')} onChange={(e) => setEditForm(p => ({ ...p, submissionConfig: { ...p.submissionConfig, labels: { ...p.submissionConfig.labels, presentation: e.target.value } } }))} />
                         </div>
                       </div>
                     </div>
 
                     {/* Right: Presentation Timings */}
-                    <div className="bg-slate-50/50 p-3 rounded-lg border border-slate-100">
-                      <h3 className="text-xs font-bold text-slate-800 uppercase mb-2 flex items-center gap-2">
-                        <Clock className="w-3 h-3" /> Timings (Minutes)
-                      </h3>
-                      <div className="grid grid-cols-3 gap-2">
-                        <div>
-                          <Label className="text-[10px] text-slate-500 uppercase">Per Project</Label>
-                          <Input type="number" min="1" value={editForm.presentationConfig?.durationPerProject || 10} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, durationPerProject: Number(e.target.value) } }))} className="bg-white h-8" />
-                        </div>
-                        <div>
-                          <Label className="text-[10px] text-slate-500 uppercase">Q&A</Label>
-                          <Input type="number" min="0" value={editForm.presentationConfig?.questionDuration || 5} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, questionDuration: Number(e.target.value) } }))} className="bg-white h-8" />
-                        </div>
-                        <div>
-                          <Label className="text-[10px] text-slate-500 uppercase">Break</Label>
-                          <Input type="number" min="0" value={editForm.presentationConfig?.breakDuration || 2} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, breakDuration: Number(e.target.value) } }))} className="bg-white h-8" />
+                    <div className="ui-subtle space-y-5 p-4">
+                      <div>
+                        <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
+                          <Clock className="h-4 w-4 text-blue-600" /> Thời lượng (phút)
+                        </h3>
+                        <div className="grid grid-cols-3 gap-2">
+                          <div className="space-y-1.5">
+                            <Label htmlFor="edit-duration" className="text-xs text-slate-500">Mỗi dự án</Label>
+                            <Input id="edit-duration" type="number" min="1" value={editForm.presentationConfig?.durationPerProject || 10} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, durationPerProject: Number(e.target.value) } }))} className="h-8" />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="edit-question-duration" className="text-xs text-slate-500">Hỏi đáp</Label>
+                            <Input id="edit-question-duration" type="number" min="0" value={editForm.presentationConfig?.questionDuration || 5} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, questionDuration: Number(e.target.value) } }))} className="h-8" />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="edit-break-duration" className="text-xs text-slate-500">Nghỉ giữa lượt</Label>
+                            <Input id="edit-break-duration" type="number" min="0" value={editForm.presentationConfig?.breakDuration || 2} onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, breakDuration: Number(e.target.value) } }))} className="h-8" />
+                          </div>
                         </div>
                       </div>
 
-                      <div className="mt-4">
-                        <div className="flex justify-between items-center mb-1">
-                          <Label className="text-[10px] font-bold text-slate-500 uppercase">Req. Resources</Label>
-                          <Button type="button" size="sm" variant="ghost" className="h-5 text-[10px] text-blue-600" onClick={() => setEditForm(p => ({ ...p, resourceRequirements: [...(p.resourceRequirements || []), { label: '', type: 'url' }] }))}>+ Add</Button>
+                      <div>
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tài liệu yêu cầu</h4>
+                          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs text-blue-700" onClick={() => setEditForm(p => ({ ...p, resourceRequirements: [...(p.resourceRequirements || []), { label: '', type: 'url' }] }))}>+ Thêm</Button>
                         </div>
-                        <div className="space-y-1 max-h-[100px] overflow-y-auto">
+                        <div className="max-h-60 space-y-2 overflow-y-auto">
                           {editForm.resourceRequirements?.map((req, idx) => (
-                            <div key={idx} className="flex gap-1">
-                              <Input value={req.label} onChange={(e) => { const newReqs = [...editForm.resourceRequirements]; newReqs[idx].label = e.target.value; setEditForm(p => ({ ...p, resourceRequirements: newReqs })); }} className="h-7 text-xs bg-white" placeholder="Label" />
-                              <select value={req.type} onChange={(e) => { const newReqs = [...editForm.resourceRequirements]; newReqs[idx].type = e.target.value; setEditForm(p => ({ ...p, resourceRequirements: newReqs })); }} className="h-7 w-20 text-[10px] rounded border bg-white px-1">
-                                <option value="url">Link</option><option value="pdf">PDF</option><option value="image">Img</option><option value="video">Vid</option><option value="presentation">Pres.</option>
+                            <div key={idx} className="flex flex-wrap items-center gap-2">
+                              <Input aria-label={`Tên tài liệu ${idx + 1}`} value={req.label} onChange={(e) => { const newReqs = [...editForm.resourceRequirements]; newReqs[idx] = { ...newReqs[idx], label: e.target.value }; setEditForm(p => ({ ...p, resourceRequirements: newReqs })); }} className="h-8 min-w-[8rem] flex-1 text-xs" placeholder="Tên tài liệu" />
+                              <select aria-label={`Loại tài liệu ${idx + 1}`} value={req.type} onChange={(e) => { const newReqs = [...editForm.resourceRequirements]; newReqs[idx] = { ...newReqs[idx], type: e.target.value }; setEditForm(p => ({ ...p, resourceRequirements: newReqs })); }} className="h-8 w-36 rounded-md border border-input bg-white/75 px-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                                <option value="url">Liên kết</option><option value="pdf">PDF</option><option value="image">Hình ảnh</option><option value="video">Video</option><option value="presentation">Bài thuyết trình</option>
                               </select>
-                              <label className="flex items-center gap-1 cursor-pointer">
-                                <input type="checkbox" checked={req.optional || false} onChange={(e) => { const newReqs = [...editForm.resourceRequirements]; newReqs[idx].optional = e.target.checked; setEditForm(p => ({ ...p, resourceRequirements: newReqs })); }} className="w-3 h-3 rounded text-blue-600" />
-                                <span className="text-[10px] text-slate-500">Opt</span>
+                              <label className="flex cursor-pointer items-center gap-1">
+                                <input type="checkbox" checked={req.optional || false} onChange={(e) => { const newReqs = [...editForm.resourceRequirements]; newReqs[idx] = { ...newReqs[idx], optional: e.target.checked }; setEditForm(p => ({ ...p, resourceRequirements: newReqs })); }} className="h-3.5 w-3.5 rounded text-blue-600" />
+                                <span className="text-xs text-slate-600">Không bắt buộc</span>
                               </label>
-                              <button type="button" className="text-red-400 hover:text-red-600 px-1" onClick={() => { const newReqs = editForm.resourceRequirements.filter((_, i) => i !== idx); setEditForm(p => ({ ...p, resourceRequirements: newReqs })); }}>&times;</button>
+                              <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-red-500 hover:bg-red-50 hover:text-red-600" aria-label={`Xóa tài liệu ${idx + 1}`} title="Xóa tài liệu" onClick={() => { const newReqs = editForm.resourceRequirements.filter((_, i) => i !== idx); setEditForm(p => ({ ...p, resourceRequirements: newReqs })); }}>
+                                <X />
+                              </Button>
                             </div>
                           ))}
-                          {!editForm.resourceRequirements?.length && <p className="text-[10px] text-slate-400 italic">No resources required.</p>}
+                          {!editForm.resourceRequirements?.length && <p className="text-xs italic text-slate-500">Chưa yêu cầu tài liệu nào.</p>}
                         </div>
                       </div>
                     </div>
                   </div>
                 </TabsContent>
 
-                <TabsContent value="scoring" className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                  <div className="pt-2">
+                <TabsContent value="scoring" className="space-y-4">
+                  <div className="space-y-6 pt-2">
                     <EvaluationEditor
-                      title="Scoring Method (Survey)"
+                      title="Phương thức chấm điểm (khảo sát)"
                       questions={editForm.presentationConfig?.surveyQuestions || []}
                       onChange={(newQs) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, surveyQuestions: newQs, gradingType: 'survey' } }))}
                     />
-                    <div>
-                      <Label className="text-xs font-bold text-slate-500 uppercase">Normal Survey Weight</Label>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-survey-weight">Trọng số khảo sát thông thường</Label>
                       <Input
+                        id="edit-survey-weight"
                         type="number"
                         min="0"
                         step="0.1"
                         value={editForm.presentationConfig?.surveyWeight ?? 1}
                         onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, surveyWeight: Number(e.target.value) } }))}
-                        className="bg-white/50 h-9 w-32"
+                        className="w-32"
                       />
-                      <p className="text-[10px] text-slate-400 mt-1">Weight of normal audience votes in the final score.</p>
+                      <p className="text-xs text-slate-500">Trọng số của phiếu chấm từ khán giả thông thường trong điểm cuối cùng.</p>
                     </div>
                   </div>
                 </TabsContent>
 
-                <TabsContent value="targeted" className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                  <div className="pt-2">
-                    <div className="flex justify-between items-center mb-4">
+                <TabsContent value="targeted" className="space-y-4">
+                  <div className="space-y-4 pt-2">
+                    <div className="flex items-start justify-between gap-4">
                       <div>
-                        <h3 className="font-semibold text-slate-800">Targeted Evaluation (Special Accounts)</h3>
-                        <p className="text-xs text-slate-500">Enable a separate survey for specific evaluators (judges, teachers).</p>
+                        <h3 className="font-semibold text-slate-900">Đánh giá riêng (tài khoản chỉ định)</h3>
+                        <p className="text-sm text-slate-500">Bật một bảng khảo sát riêng cho những người chấm được chỉ định (giám khảo, giảng viên).</p>
                       </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
+                      <label className="relative inline-flex shrink-0 cursor-pointer items-center">
                         <input
                           type="checkbox"
-                          className="sr-only peer"
+                          className="peer sr-only"
                           checked={editForm.presentationConfig?.specialEvaluationConfig?.enabled || false}
                           onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, specialEvaluationConfig: { ...(p.presentationConfig?.specialEvaluationConfig || {}), enabled: e.target.checked } } }))}
                         />
-                        <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                        <span className="sr-only">Bật đánh giá riêng</span>
+                        <div className="peer h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-slate-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-blue-600 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 peer-focus-visible:ring-offset-2"></div>
                       </label>
                     </div>
 
                     {editForm.presentationConfig?.specialEvaluationConfig?.enabled && (
-                      <div className="bg-indigo-50/50 p-4 rounded-xl border border-indigo-100 space-y-4 animate-in slide-in-from-top-2">
-                        <div>
-                          <Label className="text-indigo-800 font-bold mb-1 block">Authorized Evaluators</Label>
-                          <p className="text-xs text-slate-500 mb-2">Enter email addresses separated by commas.</p>
-                          <textarea
-                            className="w-full rounded-lg border-slate-300 p-3 text-sm focus:ring-indigo-500 font-mono"
+                      <div className="space-y-5 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="edit-evaluator-emails">Người chấm được chỉ định</Label>
+                          <p className="text-xs text-slate-500">Nhập địa chỉ email, cách nhau bằng dấu phẩy.</p>
+                          <Textarea
+                            id="edit-evaluator-emails"
+                            className="font-mono"
                             rows={3}
                             placeholder="judge1@university.edu, teacher2@school.com"
                             value={editForm.presentationConfig?.specialEvaluationConfig?.evaluatorEmails?.join(', ') || ''}
@@ -551,22 +627,23 @@ export default function TopicDetailPage() {
                           />
                         </div>
 
-                        <div>
-                          <Label className="text-indigo-800 font-bold mb-1 block">Evaluator Weight</Label>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="edit-evaluator-weight">Trọng số của người chấm</Label>
                           <Input
+                            id="edit-evaluator-weight"
                             type="number"
                             min="0"
                             step="0.1"
                             value={editForm.presentationConfig?.specialEvaluationConfig?.weight ?? 1}
                             onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, specialEvaluationConfig: { ...(p.presentationConfig?.specialEvaluationConfig || {}), weight: Number(e.target.value) } } }))}
-                            className="bg-white border-indigo-200 h-9 w-32 focus:ring-indigo-500"
+                            className="w-32 bg-white"
                           />
-                          <p className="text-[10px] text-indigo-400 mt-1">Weight of these evaluators in the final score.</p>
+                          <p className="text-xs text-slate-500">Trọng số của nhóm người chấm này trong điểm cuối cùng.</p>
                         </div>
 
                         <div>
                           <EvaluationEditor
-                            title="Special Survey Questions"
+                            title="Câu hỏi khảo sát riêng"
                             questions={editForm.presentationConfig?.specialEvaluationConfig?.surveyQuestions || []}
                             onChange={(newQs) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, specialEvaluationConfig: { ...(p.presentationConfig?.specialEvaluationConfig || {}), surveyQuestions: newQs } } }))}
                           />
@@ -576,99 +653,107 @@ export default function TopicDetailPage() {
                   </div>
                 </TabsContent>
               </Tabs>
-              <Button type="submit" disabled={saving} className="bg-blue-600 hover:bg-blue-700 text-white w-full sm:w-auto mt-4">Save Changes</Button>
+              <Button type="submit" disabled={saving} className="mt-4 w-full sm:w-auto">Lưu thay đổi</Button>
             </form>
-          </section >
+          </Panel>
         )
       }
 
       {/* Info Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="glass-card p-4 md:p-6 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className="p-3 bg-blue-100 text-blue-600 rounded-lg"><Clock className="w-6 h-6" /></div>
+      <div className="grid gap-5 md:grid-cols-2">
+        <Panel>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100"><Clock className="h-5 w-5" /></span>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Hạn nộp</p>
+                <p className="mt-0.5 font-semibold text-slate-900">{topic.submissionDeadline ? new Date(topic.submissionDeadline).toLocaleString('vi-VN') : 'Chưa đặt'}</p>
+              </div>
+            </div>
             <div>
-              <p className="text-xs text-slate-500 font-semibold uppercase mb-1">Submission Deadline</p>
-              <p className="font-semibold text-slate-800">{topic.submissionDeadline ? new Date(topic.submissionDeadline).toLocaleString() : 'Not set'}</p>
+              {getCountdown(topic.submissionDeadline)}
             </div>
           </div>
-          <div>
-            {getCountdown(topic.submissionDeadline)}
-          </div>
-        </div>
-        <div className="glass-card p-4 md:p-6 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className="p-3 bg-cyan-100 text-cyan-600 rounded-lg"><Calendar className="w-6 h-6" /></div>
+        </Panel>
+        <Panel>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cyan-50 text-cyan-600 ring-1 ring-cyan-100"><Calendar className="h-5 w-5" /></span>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Ngày thuyết trình</p>
+                <p className="mt-0.5 font-semibold text-slate-900">{topic.presentationDate ? new Date(topic.presentationDate).toLocaleString('vi-VN') : 'Chưa đặt'}</p>
+              </div>
+            </div>
             <div>
-              <p className="text-xs text-slate-500 font-semibold uppercase mb-1">Presentation Date</p>
-              <p className="font-semibold text-slate-800">{topic.presentationDate ? new Date(topic.presentationDate).toLocaleString() : 'Not set'}</p>
+              {getCountdown(topic.presentationDate)}
             </div>
           </div>
-          <div>
-            {getCountdown(topic.presentationDate)}
-          </div>
-        </div>
+        </Panel>
       </div>
 
       {/* Resources Info */}
-      <div className="glass-card p-4 md:p-6">
-        <h3 className="text-sm font-bold text-slate-500 uppercase mb-3 flex items-center gap-2">
-          <FileText className="w-4 h-4" /> Required Resources
-        </h3>
+      <Panel title="Tài liệu yêu cầu" description="Các tài liệu sinh viên cần nộp kèm bài." icon={FileText}>
         <div className="flex flex-wrap gap-3">
           {topic.resourceRequirements?.length > 0 ? (
             topic.resourceRequirements.map((req, i) => (
-              <div key={i} className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-700">
-                <span className={`uppercase text-[10px] font-bold px-1.5 py-0.5 rounded ${req.type === 'video' ? 'bg-red-100 text-red-600' : req.type === 'image' ? 'bg-purple-100 text-purple-600' : 'bg-blue-100 text-blue-600'}`}>
-                  {req.type}
+              <div key={i} className="ui-subtle flex items-center gap-2 px-3 py-1.5 text-sm text-slate-700">
+                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${req.type === 'video' ? 'bg-red-50 text-red-700 ring-red-200' : req.type === 'image' ? 'bg-cyan-50 text-cyan-700 ring-cyan-200' : 'bg-blue-50 text-blue-700 ring-blue-200'}`}>
+                  {RESOURCE_TYPE_LABEL[req.type] ?? req.type}
                 </span>
                 <span className="font-medium">{req.label}</span>
-                {req.optional && <span className="text-[10px] text-slate-400 bg-white border border-slate-100 px-1 rounded ml-1">Optional</span>}
+                {req.optional && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">Không bắt buộc</span>}
               </div>
             ))
           ) : (
-            <p className="text-slate-400 italic text-sm">No specific resources required.</p>
+            <p className="text-sm text-slate-500">Chủ đề này không yêu cầu tài liệu riêng.</p>
           )}
         </div>
-      </div>
+      </Panel>
 
       {/* Share & Import */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="glass-card p-4 md:p-6 space-y-4">
-          <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2"><ExternalLink className="w-4 h-4" /> Share Link</h2>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Panel title="Liên kết nộp bài" description="Gửi liên kết này cho sinh viên để nộp bài cho chủ đề." icon={Link2}>
           <div className="flex gap-2">
-            <Input readOnly value={`${window.location.origin}/student/submit-project/${id}`} className="bg-white/50" />
+            <Input readOnly aria-label="Liên kết nộp bài" value={`${window.location.origin}/student/submit-project/${id}`} />
             <Button variant="outline" onClick={() => {
               navigator.clipboard.writeText(`${window.location.origin}/student/submit-project/${id}`);
-              setFeedback({ isOpen: true, type: 'success', title: 'Copied', message: 'Link copied to clipboard!' });
-            }}>Copy</Button>
+              setFeedback({ isOpen: true, type: 'success', title: 'Đã sao chép', message: 'Đã sao chép liên kết nộp bài.' });
+            }}><Copy /> Sao chép</Button>
           </div>
-        </section>
+        </Panel>
 
-        <section className="glass-card p-4 md:p-6 space-y-4">
-          <h2 className="text-lg font-semibold text-slate-800">Import Projects (CSV)</h2>
-          <div className="flex gap-4 items-end">
-            <div className="flex-1">
-              <Label htmlFor="csvFile" className="text-xs text-slate-500 mb-1 block">
-                Format: <span className="font-mono">
-                  Group #, Group Name, Project Name, Members (emails separated by ;)
-                  {editForm.submissionConfig?.includeVideo ? ', Video Link' : ''}
-                  {editForm.submissionConfig?.includePresentation ? ', Presentation Link' : ''}
-                  {editForm.submissionConfig?.includeSourceCode ? ', Source Code' : ''}
-                  {editForm.submissionConfig?.includeThumbnail ? ', Thumbnail URL' : ''}
-                  {editForm.resourceRequirements?.length > 0 ? ', ' + editForm.resourceRequirements.map(r => r.label).join(', ') : ''}
-                </span>
-                <span className="ml-2 text-orange-500 block sm:inline">*No commas in names. Use semicolon (;) for multiple emails.</span>
-              </Label>
-              <Input id="csvFile" type="file" accept=".csv" className="bg-white/50 cursor-pointer" onChange={(e) => {
+        <Panel title="Nhập dự án từ CSV" description="Thêm nhiều dự án cùng lúc từ một tệp CSV." icon={Upload}>
+          <div className="mb-4 space-y-1 text-xs text-slate-500">
+            <p>Thứ tự cột (dòng đầu tiên là dòng tiêu đề, như trong tệp mẫu):</p>
+            <p className="break-words font-mono text-slate-700">
+              Group #, Group Name, Project Name, Members (emails separated by ;)
+              {editForm.submissionConfig?.includeVideo ? ', Video Link' : ''}
+              {editForm.submissionConfig?.includePresentation ? ', Presentation Link' : ''}
+              {editForm.submissionConfig?.includeSourceCode ? ', Source Code' : ''}
+              {editForm.submissionConfig?.includeThumbnail ? ', Thumbnail URL' : ''}
+              {editForm.resourceRequirements?.length > 0 ? ', ' + editForm.resourceRequirements.map(r => r.label).join(', ') : ''}
+            </p>
+            <p className="text-amber-700">Không dùng dấu phẩy trong tên. Dùng dấu chấm phẩy (;) để ngăn cách nhiều email.</p>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Label htmlFor="csvFile">Chọn tệp CSV</Label>
+              <FileField id="csvFile" accept=".csv" fileName={csvName} onChange={(e) => {
                 const file = e.target.files[0]; if (!file) return;
+                setCsvName(file.name);
                 const reader = new FileReader();
                 reader.onload = async (evt) => {
                   let content = evt.target.result;
                   if (content.charCodeAt(0) === 0xFEFF) { content = content.slice(1); }
                   const lines = content.split('\n').filter(l => l.trim());
-                  // Skip header if present (heuristic: if first line has 'Group' or 'Name')
-                  const startIdx = lines[0].toLowerCase().includes('name') ? 1 : 0;
+                  // The first line is a header when it names the columns: the template's English names
+                  // ("…Name…"), or the teacher's own ("Nhóm", "STT", …). A project line starts with its
+                  // group number, or with nothing.
+                  const firstCell = (lines[0] || '').split(',')[0].trim().replace(/^"|"$/g, '');
+                  const hasHeader = lines.length > 0 && (
+                    lines[0].toLowerCase().includes('name') || (firstCell !== '' && isNaN(parseInt(firstCell, 10)))
+                  );
+                  const startIdx = hasHeader ? 1 : 0;
 
                   const projectsToImport = lines.slice(startIdx).map(line => {
                     const parts = line.split(',');
@@ -720,9 +805,16 @@ export default function TopicDetailPage() {
                     return project;
                   }).filter(p => p.projectName);
 
+                  // An empty file used to throw here; a file with no project lines asked to import 0.
+                  if (projectsToImport.length === 0) {
+                    setCsvName('');
+                    setFeedback({ isOpen: true, type: 'warning', title: 'Không có dự án để nhập', message: 'Tệp không có dòng dự án nào. Kiểm tra lại thứ tự cột theo tệp mẫu.' });
+                    return;
+                  }
+
                   setConfirmModal({
                     isOpen: true,
-                    message: `Import ${projectsToImport.length} projects?`,
+                    message: `Nhập ${projectsToImport.length} dự án từ tệp CSV?`,
                     onConfirm: async () => {
                       setSaving(true);
                       try {
@@ -730,15 +822,17 @@ export default function TopicDetailPage() {
                         if (res.ok) {
                           const d = await res.json();
                           setProjects(p => [...p, ...d.projects]);
-                          setFeedback({ isOpen: true, type: 'success', title: 'Imported', message: `Successfully imported ${d.projects.length} projects.` });
+                          setFeedback({ isOpen: true, type: 'success', title: 'Đã nhập', message: `Đã nhập ${d.projects.length} dự án.` });
                         } else {
-                          const err = await res.json();
-                          setFeedback({ isOpen: true, type: 'error', title: 'Import Failed', message: err.error || 'Failed to import projects.' });
+                          const err = await res.json().catch(() => ({}));
+                          setFeedback({ isOpen: true, type: 'error', title: 'Không nhập được', message: err.error || 'Không nhập được dự án. Vui lòng thử lại.' });
                         }
+                      } catch {
+                        setFeedback({ isOpen: true, type: 'error', title: 'Không nhập được', message: 'Không nhập được dự án. Vui lòng thử lại.' });
                       } finally {
                         setSaving(false);
                         setConfirmModal({ isOpen: false, message: '', onConfirm: null });
-                        e.target.value = null;
+                        setCsvName('');
                       }
                     }
                   });
@@ -771,7 +865,7 @@ export default function TopicDetailPage() {
                 example += "," + editForm.resourceRequirements.map(() => "https://example.com/resource").join(",");
               }
 
-              const csvContent = "data:text/csv;charset=utf-8,%SAME%F%BB%BF" + encodeURIComponent(headers + "\n" + example);
+              const csvContent = "data:text/csv;charset=utf-8,%EF%BB%BF" + encodeURIComponent(headers + "\n" + example);
               const link = document.createElement("a");
               link.setAttribute("href", csvContent);
               link.setAttribute("download", "projects_dynamic_template.csv");
@@ -779,63 +873,72 @@ export default function TopicDetailPage() {
               link.click();
               document.body.removeChild(link);
             }}>
-              <FileText className="w-4 h-4 mr-2" /> Sample CSV
+              <FileText /> Tải CSV mẫu
             </Button>
           </div>
-        </section>
+        </Panel>
       </div>
 
       {/* Projects List Section */}
       <section className="space-y-4">
-        <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
-          <h2 className="text-2xl font-bold text-slate-800">Student Projects</h2>
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          <div>
+            <h2 className="text-xl font-semibold text-slate-900">Dự án của sinh viên</h2>
+            <p className="mt-0.5 text-sm text-slate-500">{projects.length} dự án</p>
+          </div>
 
           {/* Control Bar */}
-          <div className="glass-card px-4 py-3 flex flex-col md:flex-row gap-3 items-center w-full xl:w-auto">
+          <div className="ui-panel flex w-full flex-col items-center gap-3 px-4 py-3 md:flex-row xl:w-auto">
             <div className="relative w-full md:flex-1 xl:w-64">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
-                placeholder="Search..."
+                aria-label="Tìm kiếm dự án"
+                placeholder="Tìm dự án, nhóm, thành viên…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 bg-white/50 border-slate-200/60 focus:bg-white w-full"
+                className="w-full pl-9"
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-between md:justify-end">
-              <div className="flex gap-2 flex-1 md:flex-none">
+            <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto md:justify-end">
+              <div className="flex flex-1 gap-2 md:flex-none">
                 <select
+                  aria-label="Sắp xếp dự án"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
-                  className="h-10 flex-1 md:w-32 rounded-md border border-slate-200/60 bg-white/50 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className="h-9 flex-1 rounded-md border border-input bg-white/75 px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:w-36"
                 >
-                  <option value="newest">Newest</option>
-                  <option value="oldest">Oldest</option>
-                  <option value="name">Name</option>
-                  <option value="group">Group</option>
+                  <option value="newest">Mới nhất</option>
+                  <option value="oldest">Cũ nhất</option>
+                  <option value="name">Tên dự án</option>
+                  <option value="group">Số nhóm</option>
                 </select>
 
-                <div className="flex bg-slate-100/50 p-1 rounded-lg border border-slate-200/50 shrink-0">
+                <div className="flex shrink-0 rounded-lg bg-white/60 p-1 ring-1 ring-slate-200/70">
                   <button
                     onClick={() => setViewMode('grid')}
-                    className={`p-2 rounded-md transition-all ${viewMode === 'grid' ? 'bg-white shadow text-blue-600' : 'text-slate-400 hover:text-slate-600'}`}
-                    title="Grid View"
+                    className={`rounded-md p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${viewMode === 'grid' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                    title="Dạng lưới"
+                    aria-label="Dạng lưới"
+                    aria-pressed={viewMode === 'grid'}
                   >
-                    <LayoutGrid className="w-4 h-4" />
+                    <LayoutGrid className="h-4 w-4" />
                   </button>
                   <button
                     onClick={() => setViewMode('table')}
-                    className={`p-2 rounded-md transition-all ${viewMode === 'table' ? 'bg-white shadow text-blue-600' : 'text-slate-400 hover:text-slate-600'}`}
-                    title="Table View"
+                    className={`rounded-md p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${viewMode === 'table' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                    title="Dạng bảng"
+                    aria-label="Dạng bảng"
+                    aria-pressed={viewMode === 'table'}
                   >
-                    <List className="w-4 h-4" />
+                    <List className="h-4 w-4" />
                   </button>
                 </div>
               </div>
 
               {isOwner && (
-                <Button onClick={() => setShowAddProject(true)} className="bg-blue-600 hover:bg-blue-700 text-white gap-2 shadow-lg shadow-blue-500/20 shrink-0">
-                  <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Add Project</span><span className="sm:hidden">Add</span>
+                <Button onClick={() => { setError(''); setShowAddProject(true); }} className="shrink-0">
+                  <Plus /> <span className="hidden sm:inline">Thêm dự án</span><span className="sm:hidden">Thêm</span>
                 </Button>
               )}
             </div>
@@ -843,119 +946,128 @@ export default function TopicDetailPage() {
         </div>
 
         {!filteredProjects.length ? (
-          <div className="glass-card p-10 text-center text-slate-500 border-2 border-dashed border-slate-200/50">
-            {searchQuery ? 'No projects match your search.' : 'No projects submitted yet.'}
-          </div>
+          <EmptyState
+            icon={searchQuery ? Search : FolderOpen}
+            title={searchQuery ? 'Không có dự án nào khớp với tìm kiếm' : 'Chưa có dự án nào được nộp'}
+            description={searchQuery ? 'Thử từ khóa khác hoặc xóa nội dung ô tìm kiếm.' : 'Gửi liên kết nộp bài cho sinh viên hoặc nhập danh sách dự án từ tệp CSV.'}
+          />
         ) : (
           <>
             {viewMode === 'table' ? (
               /* TABLE VIEW */
-              <div className="glass-card overflow-hidden">
+              <Panel padded={false}>
                 <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-slate-200/60 text-sm">
-                    <thead className="bg-slate-50/50">
+                  <table className="ui-table">
+                    <thead>
                       <tr>
-                        <th className="px-4 py-3 text-left font-semibold text-slate-600">Project</th>
-                        <th className="px-4 py-3 text-left font-semibold text-slate-600">Group</th>
-                        <th className="px-4 py-3 text-left font-semibold text-slate-600">Members</th>
-                        <th className="px-4 py-3 text-left font-semibold text-slate-600">Submitted</th>
-                        <th className="px-4 py-3 text-left font-semibold text-slate-600">Links</th>
-                        <th className="px-4 py-3 text-left font-semibold text-slate-600">Action</th>
+                        <th>Dự án</th>
+                        <th>Nhóm</th>
+                        <th>Thành viên</th>
+                        <th>Ngày nộp</th>
+                        <th>Liên kết</th>
+                        <th className="text-right">Thao tác</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white/40">
+                    <tbody>
                       {filteredProjects.map((p) => (
-                        <tr key={p._id} className="hover:bg-white/60 transition-colors">
-                          <td className="px-4 py-3 font-medium">
+                        <tr key={p._id}>
+                          <td className="font-medium text-slate-900">
                             <div className="flex items-center gap-3">
-                              {p.thumbnailUrl ? (
-                                /* eslint-disable-next-line @next/next/no-img-element */
-                                <img src={getGoogleDriveDirectLink(p.thumbnailUrl)} alt={p.projectName || "Project Thumbnail"} className="w-10 h-10 rounded-md object-cover shadow-sm" referrerPolicy="no-referrer" />
-                              ) : <div className="w-10 h-10 bg-slate-200 rounded-md flex items-center justify-center text-xs text-slate-500">No Img</div>}
+                              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-400" title={p.thumbnailUrl ? undefined : 'Chưa có ảnh bìa'}>
+                                <ImageIcon className="h-4 w-4" />
+                                {p.thumbnailUrl && (
+                                  /* eslint-disable-next-line @next/next/no-img-element */
+                                  <img src={getGoogleDriveDirectLink(p.thumbnailUrl)} alt={p.projectName || "Ảnh bìa dự án"} className="absolute inset-0 h-full w-full rounded-md bg-white object-cover shadow-sm" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.hidden = true; }} />
+                                )}
+                              </div>
                               {p.projectName}
                             </div>
                           </td>
-                          <td className="px-4 py-3">{p.groupNumber ?? '-'}</td>
-                          <td className="px-4 py-3">
+                          <td>{p.groupNumber ?? '-'}</td>
+                          <td>
                             <div className="flex flex-col gap-0.5">
                               {p.members?.map((m, i) => <span key={i} className="text-xs text-slate-600" title={m.email}>{m.name}</span>)}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-slate-500">{p.submittedAt ? new Date(p.submittedAt).toLocaleDateString() : '-'}</td>
-                          <td className="px-4 py-3 flex gap-2">
-                            {p.videoLink && <Video className="w-4 h-4 text-red-500" />}
-                            {p.presentationLink && <FileText className="w-4 h-4 text-orange-500" />}
+                          <td className="whitespace-nowrap text-slate-500">{p.submittedAt ? new Date(p.submittedAt).toLocaleDateString('vi-VN') : '-'}</td>
+                          <td>
+                            <div className="flex gap-2">
+                              {p.videoLink && <span title="Có video demo"><Video className="h-4 w-4 text-red-500" /><span className="sr-only">Có video demo</span></span>}
+                              {p.presentationLink && <span title="Có slide thuyết trình"><FileText className="h-4 w-4 text-amber-600" /><span className="sr-only">Có slide thuyết trình</span></span>}
+                            </div>
                           </td>
-                          <td className="px-4 py-3 flex gap-2 items-center">
-                            <Button size="sm" variant="ghost" className="text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => setSelectedProject(p)}>View</Button>
-                            {isOwner && (
-                              <Button size="icon" variant="ghost" className="h-8 w-8 text-red-400 hover:text-red-600 hover:bg-red-50" onClick={() => {
-                                setConfirmModal({
-                                  isOpen: true,
-                                  message: `Delete project "${p.projectName}"?`,
-                                  onConfirm: async () => {
-                                    const res = await fetch(`/api/teacher/topics/${id}/projects/${p._id}`, { method: 'DELETE' });
-                                    if (res.ok) {
-                                      setProjects(prev => prev.filter(proj => proj._id !== p._id));
-                                      setFeedback({ isOpen: true, type: 'success', title: 'Deleted', message: 'Project deleted successfully.' });
-                                    } else {
-                                      setFeedback({ isOpen: true, type: 'error', title: 'Error', message: 'Failed to delete project.' });
+                          <td>
+                            <div className="flex items-center justify-end gap-1">
+                              <Button size="sm" variant="ghost" className="text-blue-700" onClick={() => setSelectedProject(p)}>Xem</Button>
+                              {isOwner && (
+                                <Button size="icon" variant="ghost" className="h-8 w-8 text-red-500 hover:bg-red-50 hover:text-red-600" aria-label={`Xóa dự án ${p.projectName || ''}`.trim()} title="Xóa dự án" onClick={() => {
+                                  setConfirmModal({
+                                    isOpen: true,
+                                    message: `Bạn có chắc muốn xóa dự án "${p.projectName}"?`,
+                                    onConfirm: async () => {
+                                      const res = await fetch(`/api/teacher/topics/${id}/projects/${p._id}`, { method: 'DELETE' });
+                                      if (res.ok) {
+                                        setProjects(prev => prev.filter(proj => proj._id !== p._id));
+                                        setFeedback({ isOpen: true, type: 'success', title: 'Đã xóa', message: 'Đã xóa dự án.' });
+                                      } else {
+                                        setFeedback({ isOpen: true, type: 'error', title: 'Lỗi', message: 'Không xóa được dự án. Vui lòng thử lại.' });
+                                      }
+                                      setConfirmModal({ isOpen: false, message: '', onConfirm: null });
                                     }
-                                    setConfirmModal({ isOpen: false, message: '', onConfirm: null });
-                                  }
-                                });
-                              }}>
-                                <Trash2 className="w-4 h-4" />
-                              </Button>
-                            )}
+                                  });
+                                }}>
+                                  <Trash2 />
+                                </Button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              </div>
+              </Panel>
             ) : (
               /* GRID VIEW */
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
                 {filteredProjects.map((p) => (
-                  <div key={p._id} className="glass-card group relative overflow-hidden transition-all hover:scale-[1.02] hover:shadow-xl flex flex-col">
+                  <div key={p._id} className="ui-panel group relative flex flex-col overflow-hidden">
                     {/* Thumbnail */}
-                    <div className="h-40 bg-slate-100 relative group-hover:opacity-90 transition-opacity">
-                      {p.thumbnailUrl ? (
+                    <div className="relative h-40 bg-slate-100">
+                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-blue-50 to-cyan-50">
+                        <ImageIcon className="h-12 w-12 text-blue-200" />
+                      </div>
+                      {p.thumbnailUrl && (
+                        // A dead link hides itself and leaves the placeholder, not a broken-image icon.
                         /* eslint-disable-next-line @next/next/no-img-element */
-                        <img src={getGoogleDriveDirectLink(p.thumbnailUrl)} alt={p.projectName} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-blue-50 to-indigo-50 flex items-center justify-center">
-                          <ImageIcon className="w-12 h-12 text-blue-200" />
-                        </div>
+                        <img src={getGoogleDriveDirectLink(p.thumbnailUrl)} alt={p.projectName} className="absolute inset-0 h-full w-full bg-white object-cover" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.hidden = true; }} />
                       )}
                       {p.groupNumber && (
-                        <div className="absolute top-2 right-2 bg-white/90 backdrop-blur text-blue-700 text-xs font-bold px-2 py-1 rounded-full shadow-sm">
-                          Group {p.groupNumber}
+                        <div className="absolute right-2 top-2 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-blue-700 shadow-sm backdrop-blur">
+                          Nhóm {p.groupNumber}
                         </div>
                       )}
                     </div>
 
                     {/* Content */}
-                    <div className="p-4 flex-1 flex flex-col">
-                      <h3 className="font-bold text-slate-800 text-lg mb-1 truncate" title={p.projectName}>{p.projectName}</h3>
-                      <p className="text-xs text-slate-500 mb-3 flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> {new Date(p.submittedAt).toLocaleDateString()}
+                    <div className="flex flex-1 flex-col p-4">
+                      <h3 className="mb-1 truncate text-lg font-semibold text-slate-900" title={p.projectName}>{p.projectName}</h3>
+                      <p className="mb-3 flex items-center gap-1 text-xs text-slate-500">
+                        <Clock className="h-3 w-3" /> {new Date(p.submittedAt).toLocaleDateString('vi-VN')}
                       </p>
 
                       {/* Members Stack */}
-                      <div className="mt-auto mb-4">
+                      <div className="mb-4 mt-auto">
                         <div className="flex -space-x-2 overflow-hidden py-1">
                           {p.members && p.members.length > 0 ? (
                             p.members.slice(0, 4).map((m, i) => (
-                              <div key={i} className="inline-block h-8 w-8 rounded-full ring-2 ring-white bg-indigo-100 flex items-center justify-center text-indigo-700 font-bold text-xs" title={m.name}>
+                              <div key={i} className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700 ring-2 ring-white" title={m.name}>
                                 {m.name.charAt(0)}
                               </div>
                             ))
-                          ) : <span className="text-xs text-slate-400 italic">No members</span>}
+                          ) : <span className="text-xs italic text-slate-500">Chưa có thành viên</span>}
                           {p.members && p.members.length > 4 && (
-                            <div className="inline-block h-8 w-8 rounded-full ring-2 ring-white bg-slate-100 flex items-center justify-center text-slate-500 text-xs font-medium">
+                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-medium text-slate-500 ring-2 ring-white">
                               +{p.members.length - 4}
                             </div>
                           )}
@@ -963,33 +1075,33 @@ export default function TopicDetailPage() {
                       </div>
 
                       {/* Actions */}
-                      <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-200/60 pt-3">
                         <div className="flex gap-2">
-                          {p.videoLink && <Video className="w-4 h-4 text-red-400" />}
-                          {p.presentationLink && <FileText className="w-4 h-4 text-orange-400" />}
+                          {p.videoLink && <span title="Có video demo"><Video className="h-4 w-4 text-red-400" /><span className="sr-only">Có video demo</span></span>}
+                          {p.presentationLink && <span title="Có slide thuyết trình"><FileText className="h-4 w-4 text-amber-500" /><span className="sr-only">Có slide thuyết trình</span></span>}
                         </div>
                         <div className="flex gap-2">
-                          <Button size="sm" variant="outline" className="h-8 text-xs border-blue-200 text-blue-600 hover:bg-blue-50" onClick={() => setSelectedProject(p)}>
-                            View Details
+                          <Button size="sm" variant="outline" onClick={() => setSelectedProject(p)}>
+                            Xem chi tiết
                           </Button>
                           {isOwner && (
-                            <Button size="icon" variant="ghost" className="h-8 w-8 text-red-400 hover:text-red-600 hover:bg-red-50" onClick={() => {
+                            <Button size="icon" variant="ghost" className="h-8 w-8 text-red-500 hover:bg-red-50 hover:text-red-600" aria-label={`Xóa dự án ${p.projectName || ''}`.trim()} title="Xóa dự án" onClick={() => {
                               setConfirmModal({
                                 isOpen: true,
-                                message: `Delete project "${p.projectName}"?`,
+                                message: `Bạn có chắc muốn xóa dự án "${p.projectName}"?`,
                                 onConfirm: async () => {
                                   const res = await fetch(`/api/teacher/topics/${id}/projects/${p._id}`, { method: 'DELETE' });
                                   if (res.ok) {
                                     setProjects(prev => prev.filter(proj => proj._id !== p._id));
-                                    setFeedback({ isOpen: true, type: 'success', title: 'Deleted', message: 'Project deleted successfully.' });
+                                    setFeedback({ isOpen: true, type: 'success', title: 'Đã xóa', message: 'Đã xóa dự án.' });
                                   } else {
-                                    setFeedback({ isOpen: true, type: 'error', title: 'Error', message: 'Failed to delete project.' });
+                                    setFeedback({ isOpen: true, type: 'error', title: 'Lỗi', message: 'Không xóa được dự án. Vui lòng thử lại.' });
                                   }
                                   setConfirmModal({ isOpen: false, message: '', onConfirm: null });
                                 }
                               });
                             }}>
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 />
                             </Button>
                           )}
                         </div>
@@ -1005,37 +1117,43 @@ export default function TopicDetailPage() {
 
       {/* Manual Add Project Modal */}
       <Dialog open={showAddProject} onOpenChange={setShowAddProject}>
-        <DialogContent className="glass-card border-none max-w-md">
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold">Manually Add Project</DialogTitle>
+            <DialogTitle className="text-slate-900">Thêm dự án thủ công</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleSubmit} className="space-y-4 mt-2">
-            <div>
-              <Label>Project Name</Label>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="add-project-name">Tên dự án</Label>
               <Input
+                id="add-project-name"
                 value={form.projectName}
                 onChange={handleChange}
                 name="projectName"
                 required
-                className="bg-white/50"
-                placeholder="e.g. Solar System VR"
+                placeholder="Ví dụ: Mô phỏng hệ Mặt Trời bằng VR"
               />
             </div>
-            <div>
-              <Label>Group Number (Optional)</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="add-project-group">Số nhóm (không bắt buộc)</Label>
               <Input
+                id="add-project-group"
                 value={form.groupNumber}
                 onChange={handleChange}
                 name="groupNumber"
                 type="number"
-                className="bg-white/50"
-                placeholder="e.g. 5"
+                placeholder="Ví dụ: 5"
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-4">
-              <Button type="button" variant="ghost" onClick={() => setShowAddProject(false)}>Cancel</Button>
-              <Button type="submit" disabled={saving} className="bg-blue-600 hover:bg-blue-700 text-white">Add Project</Button>
+            {error && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700">
+                {error}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setShowAddProject(false)}>Hủy</Button>
+              <Button type="submit" disabled={saving}>Thêm dự án</Button>
             </div>
           </form>
         </DialogContent>
@@ -1043,11 +1161,15 @@ export default function TopicDetailPage() {
 
       {/* Detail Modal Re-use */}
       <Dialog open={!!selectedProject} onOpenChange={(open) => !open && setSelectedProject(null)}>
-        <DialogContent className="max-w-3xl overflow-y-auto max-h-[90vh] glass-card border-none">
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-2xl font-bold flex items-center gap-2">
+            <DialogTitle className="flex flex-wrap items-center gap-2 pr-6 text-xl font-bold text-slate-900">
               {selectedProject?.projectName}
-              {selectedProject?.groupNumber && <span className="text-sm bg-blue-100 text-blue-700 px-2 py-1 rounded-full">Group {selectedProject.groupNumber}</span>}
+              {(selectedProject?.groupNumber || selectedProject?.groupName) && (
+                <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-200">
+                  {[selectedProject.groupNumber && `Nhóm ${selectedProject.groupNumber}`, selectedProject.groupName].filter(Boolean).join(' · ')}
+                </span>
+              )}
             </DialogTitle>
           </DialogHeader>
 
@@ -1055,50 +1177,58 @@ export default function TopicDetailPage() {
             <div className="space-y-6">
               {/* Hero / Thumbnail */}
               {selectedProject.thumbnailUrl && (
-                <div className="w-full h-48 bg-slate-100 rounded-xl overflow-hidden shadow-inner">
+                <div className="h-48 w-full overflow-hidden rounded-xl bg-slate-100">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={getGoogleDriveDirectLink(selectedProject.thumbnailUrl)} alt="Thumbnail" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  <img src={getGoogleDriveDirectLink(selectedProject.thumbnailUrl)} alt="Ảnh bìa dự án" className="h-full w-full object-cover" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.parentElement.hidden = true; }} />
                 </div>
               )}
 
               {/* Team Members */}
               <div>
-                <h3 className="font-semibold text-slate-800 mb-3 border-b border-slate-200 pb-2">Team Members</h3>
-                <div className="grid sm:grid-cols-2 gap-3">
+                <h3 className="mb-3 flex items-center gap-2 border-b border-slate-200 pb-2 font-semibold text-slate-900">
+                  <Users className="h-4 w-4 text-blue-600" /> Thành viên nhóm
+                </h3>
+                <div className="grid gap-3 sm:grid-cols-2">
                   {selectedProject.members && selectedProject.members.length > 0 ? selectedProject.members.map((m, i) => (
-                    <div key={i} className="flex items-center gap-3 p-3 bg-white/60 rounded-xl shadow-sm border border-white/50">
-                      <div className="w-10 h-10 bg-gradient-to-br from-blue-100 to-cyan-100 text-blue-600 rounded-full flex items-center justify-center font-bold text-lg">
+                    <div key={i} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-lg font-bold text-blue-700">
                         {m.name.charAt(0).toUpperCase()}
                       </div>
-                      <div>
-                        <div className="font-semibold text-slate-800">{m.name}</div>
-                        <div className="text-xs text-slate-500">{m.email}</div>
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-slate-900">{m.name}</div>
+                        <div className="truncate text-xs text-slate-500">{m.email}</div>
                       </div>
                     </div>
-                  )) : <p className="text-slate-500 italic">No members listed.</p>}
+                  )) : <p className="text-sm italic text-slate-500">Chưa có thành viên nào.</p>}
                 </div>
               </div>
 
               {/* Primary Links */}
               <div>
-                <h3 className="font-semibold text-slate-800 mb-3 border-b border-slate-200 pb-2">Primary Links</h3>
+                <h3 className="mb-3 flex items-center gap-2 border-b border-slate-200 pb-2 font-semibold text-slate-900">
+                  <Link2 className="h-4 w-4 text-blue-600" /> Liên kết chính
+                </h3>
                 <div className="flex flex-wrap gap-3">
                   {selectedProject.videoLink && (
-                    <a href={selectedProject.videoLink} target="_blank" className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-700 rounded-xl hover:bg-red-100 transition shadow-sm border border-red-100">
-                      <Video className="w-5 h-5" /> Demo Video
-                      <ExternalLink className="w-3 h-3 opacity-50" />
+                    <a href={selectedProject.videoLink} target="_blank" className="flex items-center gap-2 rounded-xl border border-red-100 bg-red-50 px-4 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-100">
+                      <Video className="h-5 w-5" /> Video demo
+                      <ExternalLink className="h-3 w-3 opacity-50" />
                     </a>
                   )}
                   {selectedProject.presentationLink && (
-                    <a href={selectedProject.presentationLink} target="_blank" className="flex items-center gap-2 px-4 py-2 bg-orange-50 text-orange-700 rounded-xl hover:bg-orange-100 transition shadow-sm border border-orange-100">
-                      <FileText className="w-5 h-5" /> Slides
-                      <ExternalLink className="w-3 h-3 opacity-50" />
+                    <a href={selectedProject.presentationLink} target="_blank" className="flex items-center gap-2 rounded-xl border border-amber-100 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100">
+                      <FileText className="h-5 w-5" /> Slide
+                      <ExternalLink className="h-3 w-3 opacity-50" />
                     </a>
                   )}
                   {selectedProject.sourceCodeLink && (
-                    <a href={selectedProject.sourceCodeLink} target="_blank" className="flex items-center gap-2 px-4 py-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition shadow-sm border border-slate-200">
-                      <ExternalLink className="w-5 h-5" /> Source Code
+                    <a href={selectedProject.sourceCodeLink} target="_blank" className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-200">
+                      <Code2 className="h-5 w-5" /> Mã nguồn
+                      <ExternalLink className="h-3 w-3 opacity-50" />
                     </a>
+                  )}
+                  {!selectedProject.videoLink && !selectedProject.presentationLink && !selectedProject.sourceCodeLink && (
+                    <p className="text-sm italic text-slate-500">Chưa có liên kết nào.</p>
                   )}
                 </div>
               </div>
@@ -1106,14 +1236,16 @@ export default function TopicDetailPage() {
               {/* Resources & Materials (Simplified Rendering) */}
               {(selectedProject.resources?.length > 0 || selectedProject.additionalMaterials?.length > 0) && (
                 <div>
-                  <h3 className="font-semibold text-slate-800 mb-3 border-b border-slate-200 pb-2">Resources</h3>
+                  <h3 className="mb-3 flex items-center gap-2 border-b border-slate-200 pb-2 font-semibold text-slate-900">
+                    <FileText className="h-4 w-4 text-blue-600" /> Tài liệu
+                  </h3>
                   <div className="grid gap-2">
                     {[...(selectedProject.resources || []), ...(selectedProject.additionalMaterials || [])].map((res, i) => (
-                      <a key={i} href={res.url} target="_blank" className="flex items-center justify-between p-3 bg-white/50 border border-white/60 rounded-lg hover:bg-white transition group">
-                        <span className="font-medium text-slate-700 flex items-center gap-2">
-                          <ExternalLink className="w-4 h-4 text-blue-500" /> {res.label || 'Resource'}
+                      <a key={i} href={res.url} target="_blank" className="group flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 p-3 transition-colors hover:bg-white">
+                        <span className="flex items-center gap-2 font-medium text-slate-700">
+                          <ExternalLink className="h-4 w-4 text-blue-500" /> {res.label || 'Tài liệu'}
                         </span>
-                        <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-blue-500" />
+                        <ExternalLink className="h-4 w-4 text-slate-400 group-hover:text-blue-500" />
                       </a>
                     ))}
                   </div>
@@ -1133,38 +1265,39 @@ export default function TopicDetailPage() {
         onClose={() => setFeedback(p => ({ ...p, isOpen: false }))}
       />
 
-      <Dialog open={confirmModal.isOpen} onOpenChange={(open) => !open && setConfirmModal(p => ({ ...p, isOpen: false }))}>
-        <DialogContent className="glass-card border-none max-w-sm">
+      <Dialog open={confirmModal.isOpen} onOpenChange={(open) => !open && dismissConfirm()}>
+        <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-slate-800">
-              <AlertTriangle className="w-5 h-5 text-orange-500" /> Confirm Action
+            <DialogTitle className="flex items-center gap-2 text-slate-900">
+              <AlertTriangle className="h-5 w-5 text-amber-500" /> Xác nhận
             </DialogTitle>
           </DialogHeader>
-          <div className="py-4 text-slate-600">
+          <div className="text-sm text-slate-600">
             {confirmModal.message}
           </div>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setConfirmModal(p => ({ ...p, isOpen: false }))}>Cancel</Button>
-            <Button onClick={confirmModal.onConfirm} className="bg-blue-600 hover:bg-blue-700 text-white">Confirm</Button>
+            <Button variant="outline" onClick={dismissConfirm}>Hủy</Button>
+            <Button onClick={confirmModal.onConfirm}>Xác nhận</Button>
           </div>
         </DialogContent>
       </Dialog>
-      %SAME%
 
       {/* Share / Invite Dialog */}
       <Dialog open={showShareDialog} onOpenChange={setShowShareDialog}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Share Topic</DialogTitle>
+            <DialogTitle className="text-slate-900">Chia sẻ chủ đề</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            <p className="text-sm text-slate-500">
-              Invite other teachers to view this topic (Read Only). They will see it in the &quot;Topic Sharing&quot; mode but cannot make changes.
+            <p className="text-sm text-slate-600">
+              Mời giảng viên khác xem chủ đề này ở chế độ chỉ xem. Chủ đề sẽ xuất hiện trong danh sách chủ đề của họ nhưng họ không thể chỉnh sửa.
             </p>
-            <div className="space-y-2">
-              <Label>Invited Teachers (Emails)</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="invite-email">Email giảng viên được mời</Label>
+              {/* The Add button reads the input as its previous sibling: keep them adjacent. */}
               <div className="flex gap-2">
                 <Input
+                  id="invite-email"
                   placeholder="teacher@example.com"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -1184,23 +1317,23 @@ export default function TopicDetailPage() {
                     handleUpdateInvites([...invitedTeachers, val]);
                     input.value = '';
                   }
-                }}>Add</Button>
+                }}>Thêm</Button>
               </div>
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               {invitedTeachers.map(email => (
-                <div key={email} className="flex items-center justify-between p-2 bg-slate-50 rounded border text-sm">
-                  <span>{email}</span>
-                  <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-red-500" onClick={() => handleUpdateInvites(invitedTeachers.filter(t => t !== email))}>
-                    <X className="w-4 h-4" />
+                <div key={email} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-sm text-slate-700">
+                  <span className="truncate">{email}</span>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-red-500 hover:bg-red-50 hover:text-red-600" aria-label={`Gỡ ${email} khỏi danh sách mời`} title="Gỡ khỏi danh sách" onClick={() => handleUpdateInvites(invitedTeachers.filter(t => t !== email))}>
+                    <X />
                   </Button>
                 </div>
               ))}
-              {invitedTeachers.length === 0 && <p className="text-xs text-slate-400 italic">No invites yet.</p>}
+              {invitedTeachers.length === 0 && <p className="text-xs italic text-slate-500">Chưa mời giảng viên nào.</p>}
             </div>
           </div>
         </DialogContent>
       </Dialog>
-    </div >
+    </div>
   )
 }

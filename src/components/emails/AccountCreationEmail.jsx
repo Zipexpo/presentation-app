@@ -3,7 +3,6 @@ import {
     Body,
     Container,
     Head,
-    Heading,
     Html,
     Link,
     Preview,
@@ -13,36 +12,37 @@ import {
 } from '@react-email/components';
 
 export const AccountCreationEmail = ({ name, email, password, url, teacherName }) => (
-    <Html>
+    <Html lang="vi">
         <Head />
-        <Preview>Welcome to Presentation App - Your Account Details</Preview>
+        <Preview>Thông tin đăng nhập PresentX của bạn</Preview>
         <Body style={main}>
             <Container style={container}>
-                <Heading style={h1}>Welcome, {name}!</Heading>
+                <Text style={h1}>Chào mừng bạn đến với PresentX</Text>
+                <Text style={text}>Chào {name || 'bạn'},</Text>
                 <Text style={text}>
                     {teacherName
-                        ? `${teacherName} has added you to the class and created an account for you.`
-                        : 'Your account has been created for the Presentation App.'}
+                        ? `${teacherName} đã thêm bạn vào lớp học và tạo tài khoản PresentX cho bạn.`
+                        : 'Tài khoản PresentX của bạn đã được tạo.'}
                 </Text>
                 <Section style={box}>
                     <Text style={paragraph}>
                         <strong>Email:</strong> {email}
                     </Text>
                     <Text style={paragraph}>
-                        <strong>Temporary Password:</strong> {password}
+                        <strong>Mật khẩu tạm thời:</strong> {password}
                     </Text>
                 </Section>
                 <Text style={text}>
-                    <strong>Important:</strong> You will be required to change your password upon your first login.
+                    <strong>Lưu ý:</strong> bạn sẽ được yêu cầu đổi mật khẩu ở lần đăng nhập đầu tiên.
                 </Text>
                 <Section style={btnContainer}>
                     <Link style={button} href={`${String(url || '').replace(/\/+$/, '')}/login`}>
-                        Login to Dashboard
+                        Đăng nhập PresentX
                     </Link>
                 </Section>
                 <Hr style={hr} />
                 <Text style={footer}>
-                    If you did not request this account, please contact the administrator.
+                    Nếu bạn không yêu cầu tạo tài khoản này, hãy liên hệ quản trị viên.
                 </Text>
             </Container>
         </Body>
@@ -53,52 +53,51 @@ export default AccountCreationEmail;
 
 const main = {
     backgroundColor: '#ffffff',
-    fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Ubuntu,sans-serif',
+    fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen-Sans,Ubuntu,Cantarell,"Helvetica Neue",sans-serif',
 };
 
 const container = {
-    backgroundColor: '#ffffff',
     margin: '0 auto',
     padding: '20px 0 48px',
-    marginBottom: '64px',
 };
 
 const h1 = {
-    color: '#333',
     fontSize: '24px',
-    fontWeight: 'bold',
-    textAlign: 'center',
-    margin: '30px 0',
+    lineHeight: '1.3',
+    fontWeight: '700',
+    color: '#484848',
 };
 
 const text = {
-    color: '#333',
     fontSize: '16px',
-    lineHeight: '26px',
+    lineHeight: '1.4',
+    color: '#484848',
+    margin: '16px 0',
 };
 
 const box = {
-    padding: '24px',
-    backgroundColor: '#f2f3f3',
-    borderRadius: '4px',
+    padding: '20px 24px',
+    backgroundColor: '#f1f5f9',
+    borderRadius: '6px',
     margin: '24px 0',
 };
 
 const paragraph = {
     fontSize: '16px',
-    lineHeight: '24px',
+    lineHeight: '1.5',
+    color: '#484848',
     margin: '0',
-    marginBottom: '10px',
+    marginBottom: '8px',
 };
 
 const btnContainer = {
     textAlign: 'center',
-    margin: '32px 0',
+    margin: '24px 0',
 };
 
 const button = {
-    backgroundColor: '#007ee6',
-    borderRadius: '4px',
+    backgroundColor: '#2563eb',
+    borderRadius: '6px',
     color: '#fff',
     fontSize: '16px',
     textDecoration: 'none',
@@ -115,6 +114,8 @@ const hr = {
 };
 
 const footer = {
-    color: '#8898aa',
-    fontSize: '12px',
+    fontSize: '13px',
+    lineHeight: '1.4',
+    color: '#8a8a8a',
+    margin: '16px 0',
 };

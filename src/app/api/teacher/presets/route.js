@@ -7,7 +7,7 @@ import RubricPreset from '@/models/RubricPreset';
 export async function GET(request) {
     const session = await getServerSession(authOptions);
     if (!session || session.user.role !== 'teacher') {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 401 });
     }
 
     await connectToDB();
@@ -18,12 +18,12 @@ export async function GET(request) {
 export async function POST(request) {
     const session = await getServerSession(authOptions);
     if (!session || session.user.role !== 'teacher') {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 401 });
     }
 
     const { name, type, data } = await request.json();
     if (!name || !type || !data) {
-        return NextResponse.json({ error: 'Missing Data' }, { status: 400 });
+        return NextResponse.json({ error: 'Thiếu dữ liệu.' }, { status: 400 });
     }
 
     await connectToDB();

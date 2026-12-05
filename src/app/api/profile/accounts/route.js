@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function DELETE(request) {
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!session?.user?.id) return NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 });
 
   let body;
   try {
@@ -29,7 +29,7 @@ export async function DELETE(request) {
 
   await connectToDB();
   const user = await User.findById(session.user.id);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!user) return NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 });
 
   const logins = linkedLogins(user);
   const target = logins.find((a) => a.provider === provider && a.providerAccountId === providerAccountId);

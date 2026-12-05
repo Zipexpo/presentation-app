@@ -1,4 +1,10 @@
+import { BookOpen, Download, FileText } from 'lucide-react';
 import { getTopics, getSubmissions } from '@/lib/api';
+import { buttonVariants } from '@/components/ui/button';
+import { PageHeader } from '@/components/app/PageHeader';
+import { Panel } from '@/components/app/Panel';
+import { EmptyState } from '@/components/app/EmptyState';
+import { CreateTopicButton } from '@/components/admin/CreateTopicButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,42 +13,49 @@ export default async function ManagementPage() {
   const submissions = await getSubmissions();
 
   return (
-    <div className="container mx-auto p-4">
-      <h1 className="text-2xl font-bold mb-6">Presentation Management</h1>
+    <>
+      <PageHeader
+        title="Chủ đề & bài nộp"
+        description="Xem mọi chủ đề và bài nộp của sinh viên trên hệ thống."
+      />
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid items-start gap-6 xl:grid-cols-2">
         {/* Topics Section */}
-        <section>
-          <h2 className="text-xl font-semibold mb-4">Topics</h2>
+        <Panel
+          title="Chủ đề"
+          description={topics?.length ? `${topics.length} chủ đề` : undefined}
+          icon={BookOpen}
+          actions={<CreateTopicButton />}
+        >
           <TopicList topics={topics} />
-          <CreateTopicButton />
-        </section>
+        </Panel>
 
         {/* Submissions Section */}
-        <section>
-          <h2 className="text-xl font-semibold mb-4">Student Submissions</h2>
+        <Panel
+          title="Bài nộp của sinh viên"
+          description={submissions?.length ? `${submissions.length} bài nộp` : undefined}
+          icon={FileText}
+          actions={<ExportFeedbackButton />}
+          padded={false}
+        >
           <SubmissionTable submissions={submissions} />
-          <ExportFeedbackButton />
-        </section>
+        </Panel>
       </div>
-    </div>
+    </>
   );
 }
 
 function TopicList({ topics }) {
   if (!topics?.length) {
-    return <p className="text-sm text-gray-500">No topics created yet.</p>;
+    return <EmptyState icon={BookOpen} title="Chưa có chủ đề nào" description="Chủ đề mới sẽ hiển thị ở đây." />;
   }
 
   return (
     <ul className="space-y-3">
       {topics.map((topic) => (
-        <li
-          key={topic._id}
-          className="border rounded-md p-3 bg-white shadow-sm"
-        >
-          <h3 className="font-semibold">{topic.title}</h3>
-          <p className="text-sm text-gray-600 line-clamp-2">
+        <li key={topic._id} className="ui-subtle p-4">
+          <h3 className="font-semibold text-slate-900">{topic.title}</h3>
+          <p className="mt-1 text-sm text-slate-600 line-clamp-2">
             {topic.description}
           </p>
         </li>
@@ -51,48 +64,35 @@ function TopicList({ topics }) {
   );
 }
 
-function CreateTopicButton() {
-  return (
-    <div className="mt-4">
-      <a
-        href="/admin/topics/create"
-        className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700"
-      >
-        Create New Topic
-      </a>
-    </div>
-  );
-}
-
 function SubmissionTable({ submissions }) {
   if (!submissions?.length) {
-    return <p className="text-sm text-gray-500">No submissions yet.</p>;
+    return (
+      <div className="p-5 sm:p-6">
+        <EmptyState icon={FileText} title="Chưa có bài nộp nào" description="Bài nộp của sinh viên sẽ hiển thị ở đây." />
+      </div>
+    );
   }
 
   return (
-    <div className="overflow-x-auto border rounded-md">
-      <table className="min-w-full divide-y divide-gray-200 text-sm">
-        <thead className="bg-gray-50">
+    <div className="overflow-x-auto">
+      <table className="ui-table">
+        <thead>
           <tr>
-            <th className="px-3 py-2 text-left font-medium text-gray-700">
-              Project
-            </th>
-            <th className="px-3 py-2 text-left font-medium text-gray-700">
-              Group
-            </th>
-            <th className="px-3 py-2 text-left font-medium text-gray-700">
-              Submitted At
-            </th>
+            <th>Tên dự án</th>
+            <th>Nhóm</th>
+            <th>Thời gian nộp</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-100 bg-white">
+        <tbody>
           {submissions.map((s) => (
             <tr key={s._id}>
-              <td className="px-3 py-2">{s.projectName}</td>
-              <td className="px-3 py-2">{s.groupNumber ?? '-'}</td>
-              <td className="px-3 py-2">
+              <td>
+                <span className="font-medium text-slate-900">{s.projectName}</span>
+              </td>
+              <td>{s.groupNumber ?? '-'}</td>
+              <td className="whitespace-nowrap">
                 {s.submittedAt
-                  ? new Date(s.submittedAt).toLocaleString()
+                  ? new Date(s.submittedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
                   : '-'}
               </td>
             </tr>
@@ -105,14 +105,13 @@ function SubmissionTable({ submissions }) {
 
 function ExportFeedbackButton() {
   return (
-    <div className="mt-4 flex justify-end">
-      <button
-        type="button"
-        className="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md shadow-sm text-gray-700 bg-white hover:bg-gray-50"
-        disabled
-      >
-        Export Feedback (coming soon)
-      </button>
-    </div>
+    <button
+      type="button"
+      className={buttonVariants({ variant: 'outline', size: 'sm' })}
+      disabled
+    >
+      <Download />
+      Xuất nhận xét (sắp có)
+    </button>
   );
 }

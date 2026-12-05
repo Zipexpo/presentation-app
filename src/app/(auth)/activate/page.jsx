@@ -7,15 +7,18 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Loader2 } from 'lucide-react'
+import { AuthCard } from '@/components/app/AuthCard'
+import { LoadingState } from '@/components/app/LoadingState'
+import { IdCard, Loader2 } from 'lucide-react'
 
 /** Sent back here by the sign-in callback when the Google step fails. */
 const ERRORS = {
   expired: 'Phiên kích hoạt đã hết hạn (15 phút) hoặc đã được dùng. Nhập lại MSSV và mã kích hoạt.',
   google_taken: 'Tài khoản Google này đã liên kết với một người khác. Nhập lại MSSV và mã, rồi chọn tài khoản Google khác.',
-  locked: 'Tài khoản đang tạm khoá. Liên hệ giảng viên để nhận mã kích hoạt mới.',
+  locked: 'Tài khoản đang tạm khóa. Liên hệ giảng viên để nhận mã kích hoạt mới.',
 }
+
+const linkClass = 'font-medium text-blue-700 underline-offset-4 hover:text-blue-800 hover:underline'
 
 function ActivateForm() {
   const searchParams = useSearchParams()
@@ -55,77 +58,73 @@ function ActivateForm() {
   }
 
   return (
-    <div className="w-full max-w-md space-y-8">
-      <div className="text-center">
-        <h2 className="mt-6 text-3xl font-bold tracking-tight text-gray-900">Kích hoạt tài khoản</h2>
-        <p className="mt-2 text-sm text-gray-600">
-          Dành cho sinh viên đăng nhập lần đầu. Xác nhận bằng MSSV, rồi liên kết một tài khoản Google để
-          đăng nhập từ nay về sau. Không cần email.
-        </p>
-      </div>
+    <AuthCard
+      icon={IdCard}
+      title="Kích hoạt tài khoản"
+      description="Dành cho sinh viên đăng nhập lần đầu. Xác nhận bằng MSSV, rồi liên kết một tài khoản Google để đăng nhập từ nay về sau. Không cần email."
+      footer={
+        <>
+          Đã kích hoạt rồi?{' '}
+          <Link href="/login" className={linkClass}>Đăng nhập</Link>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        {error && (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
 
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      {!verified ? (
-        <form className="space-y-6" onSubmit={submit}>
-          <div className="space-y-4">
-            <div>
+        {!verified ? (
+          <form className="space-y-4" onSubmit={submit}>
+            <div className="space-y-1.5">
               <Label htmlFor="studentId">MSSV</Label>
               <Input id="studentId" name="studentId" autoComplete="username" required value={studentId}
-                onChange={(e) => setStudentId(e.target.value)} className="mt-1" />
+                onChange={(e) => setStudentId(e.target.value)} />
             </div>
-            <div>
+            <div className="space-y-1.5">
               <Label htmlFor="code">Mã kích hoạt</Label>
-              <Input id="code" name="code" autoComplete="off" required value={code} placeholder="ví dụ 05032004"
-                onChange={(e) => setCode(e.target.value)} className="mt-1" />
-              <p className="mt-2 text-xs text-gray-500">
-                Mã mặc định là <strong>ngày sinh</strong> của bạn, viết liền ngày-tháng-năm: sinh ngày 5/3/2004 thì
-                nhập <strong>05032004</strong>. Nếu giảng viên đã đưa mã riêng (dạng XXXX-XXXX), nhập mã đó.
+              <Input id="code" name="code" autoComplete="off" required value={code} placeholder="VD: 05032004"
+                aria-describedby="code-help" onChange={(e) => setCode(e.target.value)} />
+              <p id="code-help" className="text-xs leading-relaxed text-slate-500">
+                Mã mặc định là <strong className="text-slate-700">ngày sinh</strong> của bạn, viết liền ngày-tháng-năm: sinh
+                ngày 5/3/2004 thì nhập <strong className="text-slate-700">05032004</strong>. Nếu giảng viên đã đưa mã riêng
+                (dạng XXXX-XXXX), nhập mã đó.
               </p>
             </div>
-          </div>
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Đang kiểm tra…</>) : 'Tiếp tục'}
-          </Button>
-        </form>
-      ) : (
-        <div className="space-y-6">
-          <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-900">
-            <p>Xin chào <strong>{verified.name}</strong> ({verified.studentId}).</p>
-            <p className="mt-2">
-              Bước cuối: chọn tài khoản Google bạn sẽ dùng để đăng nhập. Từ lần sau chỉ cần bấm
-              {' '}<strong>Google</strong> ở trang đăng nhập.
+            <Button type="submit" className="w-full" disabled={loading}>
+              {loading ? (<><Loader2 className="animate-spin" />Đang kiểm tra…</>) : 'Tiếp tục'}
+            </Button>
+          </form>
+        ) : (
+          <div className="space-y-5">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-800">
+              <p>Xin chào <strong>{verified.name}</strong> ({verified.studentId}).</p>
+              <p className="mt-2">
+                Bước cuối: chọn tài khoản Google bạn sẽ dùng để đăng nhập. Từ lần sau chỉ cần bấm
+                {' '}<strong>Google</strong> ở trang đăng nhập.
+              </p>
+            </div>
+            <Button className="w-full" onClick={linkGoogle} disabled={linking}>
+              {linking ? (<><Loader2 className="animate-spin" />Đang mở Google…</>) : 'Liên kết với Google'}
+            </Button>
+            <p className="text-center text-xs text-slate-500">
+              Bạn có 15 phút để hoàn tất. Không phải bạn?{' '}
+              <button type="button" className="font-medium text-blue-700 underline underline-offset-4 hover:text-blue-800"
+                onClick={() => { setVerified(null); setCode('') }}>Nhập lại</button>
             </p>
           </div>
-          <Button className="w-full" onClick={linkGoogle} disabled={linking}>
-            {linking ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Đang mở Google…</>) : 'Liên kết với Google'}
-          </Button>
-          <p className="text-center text-xs text-gray-500">
-            Bạn có 15 phút để hoàn tất. Không phải bạn?{' '}
-            <button type="button" className="font-medium text-indigo-600 underline"
-              onClick={() => { setVerified(null); setCode('') }}>Nhập lại</button>
-          </p>
-        </div>
-      )}
-
-      <p className="text-center text-sm text-gray-600">
-        Đã kích hoạt rồi?{' '}
-        <Link href="/login" className="font-medium text-indigo-600 hover:text-indigo-500">Đăng nhập</Link>
-      </p>
-    </div>
+        )}
+      </div>
+    </AuthCard>
   )
 }
 
 export default function ActivatePage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <Suspense fallback={<div className="flex justify-center"><Loader2 className="h-8 w-8 animate-spin text-indigo-600" /></div>}>
-        <ActivateForm />
-      </Suspense>
-    </div>
+    <Suspense fallback={<LoadingState fullPage />}>
+      <ActivateForm />
+    </Suspense>
   )
 }

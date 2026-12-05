@@ -18,7 +18,7 @@ const cleanName = (value) => String(value ?? '').normalize('NFC').replace(/\s+/g
 export async function GET(request, { params }) {
     const session = await getServerSession(authOptions);
     if (!session || session.user.role !== 'teacher') {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 401 });
     }
 
     await connectToDB();
@@ -29,7 +29,7 @@ export async function GET(request, { params }) {
         .populate('students', 'name email studentId accountCreationEmailSent role accounts activation password mustChangePassword emailVerified');
 
     if (!classData) {
-        return NextResponse.json({ error: 'Class not found' }, { status: 404 });
+        return NextResponse.json({ error: 'Không tìm thấy lớp học.' }, { status: 404 });
     }
 
     const out = classData.toObject();
@@ -48,19 +48,19 @@ export async function GET(request, { params }) {
 export async function POST(request, { params }) {
     const session = await getServerSession(authOptions);
     if (!session || session.user.role !== 'teacher') {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 401 });
     }
 
     try {
         const { students } = await request.json(); // Array of { name, email, studentId, birthday }
         if (!students || !Array.isArray(students)) {
-            return NextResponse.json({ error: 'Invalid data' }, { status: 400 });
+            return NextResponse.json({ error: 'Dữ liệu không hợp lệ.' }, { status: 400 });
         }
 
         await connectToDB();
         const { id } = await params;
         const classDoc = await Class.findOne({ _id: id, teacherId: session.user.id });
-        if (!classDoc) return NextResponse.json({ error: 'Class not found' }, { status: 404 });
+        if (!classDoc) return NextResponse.json({ error: 'Không tìm thấy lớp học.' }, { status: 404 });
 
         const addedStudentIds = [];
         const renamed = [];
@@ -70,7 +70,7 @@ export async function POST(request, { params }) {
         for (const student of students) {
             const name = cleanName(student.name);
             if (!student.email || !name) {
-                errors.push({ student, error: 'Missing email or name' });
+                errors.push({ student, error: 'Thiếu email hoặc họ tên.' });
                 continue;
             }
 
@@ -83,7 +83,7 @@ export async function POST(request, { params }) {
             if (rawBirthday && !dob) {
                 errors.push({
                     student: { email, name },
-                    error: `Birthday "${rawBirthday}" not understood (use DD/MM/YYYY): this student cannot self-activate until it is fixed or you give them a code`,
+                    error: `Không đọc được ngày sinh "${rawBirthday}" (cần dạng DD/MM/YYYY): sinh viên này chưa tự kích hoạt được cho tới khi sửa ngày sinh hoặc được cấp mã kích hoạt.`,
                 });
             }
 
@@ -100,7 +100,7 @@ export async function POST(request, { params }) {
             if (byStudentId && byEmail && byStudentId !== byEmail) {
                 errors.push({
                     student: { email, name },
-                    error: `Skipped: Student ID ${studentId} belongs to ${byStudentId.email}, but this email belongs to another account`,
+                    error: `Bỏ qua: MSSV ${studentId} thuộc tài khoản ${byStudentId.email}, còn email này thuộc một tài khoản khác.`,
                 });
                 continue;
             }
@@ -146,12 +146,12 @@ export async function POST(request, { params }) {
                         // teacher knows why the student got no email.
                         errors.push({
                             student: { email, name },
-                            error: 'Account created but email failed: ' + emailResult.error,
+                            error: 'Đã tạo tài khoản nhưng không gửi được email: ' + emailResult.error,
                         });
                     }
 
                 } catch (createErr) {
-                    errors.push({ student, error: 'Failed to create user: ' + createErr.message });
+                    errors.push({ student, error: 'Không tạo được tài khoản: ' + createErr.message });
                     continue;
                 }
             } else {
@@ -173,12 +173,12 @@ export async function POST(request, { params }) {
                     if (user.studentId !== studentId) {
                         errors.push({
                             student: { email, name },
-                            error: `Name not updated: this account's Student ID is ${user.studentId}, not ${studentId}`,
+                            error: `Không cập nhật tên: tài khoản này có MSSV ${user.studentId}, không phải ${studentId}.`,
                         });
                     } else if (user.role !== 'student') {
                         errors.push({
                             student: { email, name },
-                            error: `Name not updated: ${user.email} is a ${user.role} account`,
+                            error: `Không cập nhật tên: ${user.email} là tài khoản ${user.role === 'admin' ? 'quản trị viên' : 'giảng viên'}, không phải sinh viên.`,
                         });
                     } else {
                         // Project groups keep their own copy of each member's name, and "Add Me" leaves
@@ -216,20 +216,20 @@ export async function POST(request, { params }) {
 
     } catch (error) {
         console.error('Import error:', error);
-        return NextResponse.json({ error: 'Server error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }
 
 export async function PUT(request, { params }) {
     const session = await getServerSession(authOptions);
     if (!session || session.user.role !== 'teacher') {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 401 });
     }
 
     try {
         const { name } = await request.json();
         if (!name || !name.trim()) {
-            return NextResponse.json({ error: 'Name is required' }, { status: 400 });
+            return NextResponse.json({ error: 'Vui lòng nhập tên.' }, { status: 400 });
         }
 
         await connectToDB();
@@ -242,12 +242,12 @@ export async function PUT(request, { params }) {
         );
 
         if (!updatedClass) {
-            return NextResponse.json({ error: 'Class not found' }, { status: 404 });
+            return NextResponse.json({ error: 'Không tìm thấy lớp học.' }, { status: 404 });
         }
 
         return NextResponse.json(updatedClass);
     } catch (error) {
         console.error('Update class error:', error);
-        return NextResponse.json({ error: 'Server error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }

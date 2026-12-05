@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
-import { Link as LinkIcon, Loader2, Unlink } from 'lucide-react';
+import { EmptyState } from '@/components/app/EmptyState';
+import { Link as LinkIcon, Link2, Loader2, Unlink } from 'lucide-react';
 
 const NAMES = { google: 'Google', 'azure-ad': 'Microsoft' };
 const providerName = (id) => NAMES[id] || id;
@@ -51,33 +52,42 @@ export default function AccountLinker({ accounts, hasPassword, providers }) {
     };
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-5">
             {error && (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700">
+                    {error}
+                </div>
             )}
 
             <div className="space-y-3">
                 {accounts.length === 0 ? (
-                    <p className="text-sm text-slate-500">Chưa liên kết tài khoản nào.</p>
+                    <EmptyState
+                        icon={Link2}
+                        title="Chưa liên kết tài khoản nào"
+                        description={providers.length > 0 ? 'Liên kết một tài khoản bên dưới để đăng nhập không cần mật khẩu.' : undefined}
+                        className="py-8"
+                    />
                 ) : (
                     accounts.map((a) => (
-                        <div key={`${a.provider}:${a.providerAccountId}`}
-                            className="flex items-center justify-between gap-4 p-4 border border-slate-200 rounded-xl bg-slate-50">
+                        <div
+                            key={`${a.provider}:${a.providerAccountId}`}
+                            className="ui-subtle flex flex-wrap items-center justify-between gap-3 p-4"
+                        >
                             <div className="min-w-0">
-                                <p className="font-semibold text-slate-800">{providerName(a.provider)}</p>
-                                <p className="text-sm text-slate-500 break-all">{a.email || '(không rõ địa chỉ)'}</p>
+                                <p className="font-semibold text-slate-900">{providerName(a.provider)}</p>
+                                <p className="break-all text-sm text-slate-500">{a.email || '(không rõ địa chỉ)'}</p>
                             </div>
                             <Button
                                 variant="outline"
                                 size="sm"
-                                className="bg-white shrink-0"
+                                className="shrink-0"
                                 disabled={Boolean(busy) || lastWayIn}
                                 title={lastWayIn ? 'Đây là cách đăng nhập duy nhất: liên kết tài khoản khác trước' : undefined}
                                 onClick={() => unlink(a)}
                             >
                                 {busy === `unlink:${a.providerAccountId}`
-                                    ? <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                    : <Unlink className="w-4 h-4 mr-2" />}
+                                    ? <Loader2 className="animate-spin" />
+                                    : <Unlink />}
                                 Gỡ liên kết
                             </Button>
                         </div>
@@ -85,20 +95,21 @@ export default function AccountLinker({ accounts, hasPassword, providers }) {
                 )}
             </div>
 
-            <div className="flex flex-wrap gap-3">
-                {providers.map((p) => {
-                    const has = accounts.some((a) => a.provider === p);
-                    return (
-                        <Button key={p} onClick={() => link(p)} disabled={Boolean(busy)} variant="outline"
-                            className="bg-white border-slate-300 hover:bg-slate-50 text-slate-700 shadow-sm">
-                            {busy === `link:${p}`
-                                ? <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                : <LinkIcon className="w-4 h-4 mr-2" />}
-                            {has ? `Liên kết tài khoản ${providerName(p)} khác` : `Liên kết ${providerName(p)}`}
-                        </Button>
-                    );
-                })}
-            </div>
+            {providers.length > 0 && (
+                <div className="flex flex-wrap gap-3">
+                    {providers.map((p) => {
+                        const has = accounts.some((a) => a.provider === p);
+                        return (
+                            <Button key={p} onClick={() => link(p)} disabled={Boolean(busy)} variant="outline">
+                                {busy === `link:${p}`
+                                    ? <Loader2 className="animate-spin" />
+                                    : <LinkIcon />}
+                                {has ? `Liên kết tài khoản ${providerName(p)} khác` : `Liên kết ${providerName(p)}`}
+                            </Button>
+                        );
+                    })}
+                </div>
+            )}
 
             {lastWayIn && accounts.length === 1 && (
                 <p className="text-xs text-slate-500">

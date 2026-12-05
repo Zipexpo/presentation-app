@@ -1,8 +1,14 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { AlertCircle, CalendarClock } from 'lucide-react';
 import TopicSubmissionForm from '@/components/student/TopicSubmissionForm';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/app/PageHeader';
+import { Panel } from '@/components/app/Panel';
+
+const BACK = { href: '/student', label: 'Tổng quan' };
 
 export default function StudentTopicSubmissionPage() {
     const { topicId } = useParams();
@@ -15,7 +21,7 @@ export default function StudentTopicSubmissionPage() {
         if (topicId) {
             fetch(`/api/student/topic/${topicId}`, { cache: 'no-store' })
                 .then(res => {
-                    if (!res.ok) throw new Error('Topic not found');
+                    if (!res.ok) throw new Error('Không tìm thấy chủ đề.');
                     return res.json();
                 })
                 .then(data => {
@@ -39,37 +45,36 @@ export default function StudentTopicSubmissionPage() {
     // ...
 
     if (loading) return (
-        <div className="container mx-auto p-6 max-w-3xl">
+        <div role="status" aria-label="Đang tải…">
             {/* Header Skeleton */}
-            <div className="mb-8 border-b pb-4 space-y-3">
-                <Skeleton className="h-10 w-2/3" />
-                <Skeleton className="h-5 w-full" />
-                <Skeleton className="h-5 w-1/2" />
-                <Skeleton className="h-4 w-1/4 mt-2" />
+            <div className="mb-6 space-y-3">
+                <Skeleton className="h-4 w-24 bg-slate-200/70" />
+                <Skeleton className="h-9 w-2/3 bg-slate-200/70" />
+                <Skeleton className="h-5 w-full max-w-2xl bg-slate-200/70" />
             </div>
 
             {/* Form Skeleton */}
-            <div className="max-w-2xl mx-auto space-y-8 my-8">
+            <div className="ui-panel max-w-3xl overflow-hidden">
                 {/* Hero */}
-                <Skeleton className="h-48 sm:h-64 w-full rounded-xl" />
+                <Skeleton className="h-48 w-full rounded-none bg-slate-200/60 sm:h-64" />
 
                 {/* Inputs */}
-                <div className="space-y-6">
+                <div className="space-y-6 p-5 sm:p-8">
                     <div className="flex gap-4">
-                        <Skeleton className="h-10 w-20 rounded-full" />
-                        <Skeleton className="h-10 flex-1" />
+                        <Skeleton className="h-9 w-24 rounded-full bg-slate-200/70" />
+                        <Skeleton className="h-9 flex-1 bg-slate-200/70" />
                     </div>
-                    <Skeleton className="h-14 w-full" />
+                    <Skeleton className="h-14 w-full bg-slate-200/70" />
 
                     {/* Members */}
                     <div className="space-y-3">
                         <div className="flex justify-between">
-                            <Skeleton className="h-6 w-32" />
-                            <Skeleton className="h-8 w-24" />
+                            <Skeleton className="h-6 w-32 bg-slate-200/70" />
+                            <Skeleton className="h-8 w-24 bg-slate-200/70" />
                         </div>
                         <div className="grid gap-3 sm:grid-cols-2">
-                            <Skeleton className="h-16 w-full rounded-lg" />
-                            <Skeleton className="h-16 w-full rounded-lg" />
+                            <Skeleton className="h-16 w-full rounded-xl bg-slate-200/70" />
+                            <Skeleton className="h-16 w-full rounded-xl bg-slate-200/70" />
                         </div>
                     </div>
                 </div>
@@ -77,37 +82,47 @@ export default function StudentTopicSubmissionPage() {
         </div>
     );
     if (error) return (
-        <div className="container mx-auto p-6 max-w-3xl">
-            <div className="bg-red-50 border border-red-200 rounded-lg p-6 flex flex-col items-center justify-center text-center space-y-4">
-                <div className="bg-red-100 p-3 rounded-full">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-red-600 w-8 h-8"><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></svg>
+        <>
+            <PageHeader title="Nộp bài" back={BACK} />
+            <Panel className="max-w-3xl">
+                <div className="flex flex-col items-center py-6 text-center">
+                    <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600 ring-1 ring-red-100">
+                        <AlertCircle className="h-6 w-6" />
+                    </div>
+                    <h2 className="text-lg font-semibold text-slate-900">Không tải được chủ đề</h2>
+                    <p className="mt-1 text-sm text-red-700">{error}</p>
+                    <Button variant="outline" className="mt-5" onClick={() => window.location.reload()}>
+                        Thử lại
+                    </Button>
                 </div>
-                <div>
-                    <h2 className="text-lg font-bold text-red-900">Unable to Load Topic</h2>
-                    <p className="text-red-700 mt-1">{error}</p>
-                </div>
-                <button onClick={() => window.location.reload()} className="px-4 py-2 bg-white border border-red-300 rounded text-red-700 hover:bg-red-50 transition text-sm font-medium">
-                    Try Again
-                </button>
-            </div>
-        </div>
+            </Panel>
+        </>
     );
 
     return (
-        <div className="container mx-auto p-6 max-w-3xl">
-            <div className="mb-8 border-b pb-4">
-                <h1 className="text-3xl font-bold mb-2">{topic.title}</h1>
-                <p className="text-gray-600">{topic.description}</p>
-                <div className="text-sm text-gray-500 mt-2">
-                    Deadline: {topic.submissionDeadline ? new Date(topic.submissionDeadline).toLocaleString() : 'None'}
-                </div>
-            </div>
+        <>
+            <PageHeader
+                back={BACK}
+                title={topic.title}
+                description={topic.description}
+                actions={
+                    <span className="inline-flex items-center gap-2 rounded-full bg-white/70 px-3 py-1.5 text-sm text-slate-700 ring-1 ring-inset ring-slate-200/80">
+                        <CalendarClock className="h-4 w-4 text-blue-600" />
+                        <span>
+                            Hạn nộp:{' '}
+                            <span className="font-medium text-slate-900">
+                                {topic.submissionDeadline ? new Date(topic.submissionDeadline).toLocaleString('vi-VN') : 'Không có'}
+                            </span>
+                        </span>
+                    </span>
+                }
+            />
 
             <TopicSubmissionForm
                 topicId={topicId}
                 topicConfig={{ ...topic.submissionConfig, resourceRequirements: topic.resourceRequirements || [] }}
                 existingSubmission={topic.existingSubmission || existingSubmission}
             />
-        </div>
+        </>
     );
 }

@@ -19,16 +19,16 @@ const TTL_MINUTES = 30;
 export async function POST(request) {
     const session = await getServerSession(authOptions);
     if (!session || !['teacher', 'admin'].includes(session.user.role)) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 401 });
     }
 
     try {
         const { kind, classId } = await request.json();
         if (!['export', 'import'].includes(kind)) {
-            return NextResponse.json({ error: 'kind must be "export" or "import"' }, { status: 400 });
+            return NextResponse.json({ error: 'Loại mã phải là "export" hoặc "import".' }, { status: 400 });
         }
         if (kind === 'export' && !classId) {
-            return NextResponse.json({ error: 'classId is required to export a class' }, { status: 400 });
+            return NextResponse.json({ error: 'Thiếu lớp cần xuất.' }, { status: 400 });
         }
 
         await connectToDB();
@@ -36,9 +36,9 @@ export async function POST(request) {
         // A teacher may only mint codes for their own classes.
         if (classId) {
             const cls = await Class.findById(classId).select('teacherId').lean();
-            if (!cls) return NextResponse.json({ error: 'Class not found' }, { status: 404 });
+            if (!cls) return NextResponse.json({ error: 'Không tìm thấy lớp học.' }, { status: 404 });
             if (session.user.role !== 'admin' && String(cls.teacherId) !== String(session.user.id)) {
-                return NextResponse.json({ error: 'Not your class' }, { status: 403 });
+                return NextResponse.json({ error: 'Lớp này không thuộc quyền quản lý của bạn.' }, { status: 403 });
             }
         }
 
@@ -55,6 +55,6 @@ export async function POST(request) {
         return NextResponse.json({ success: true, code, kind, expiresInMinutes: TTL_MINUTES }, { status: 201 });
     } catch (error) {
         console.error('Error minting sync code:', error);
-        return NextResponse.json({ error: 'Server error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }

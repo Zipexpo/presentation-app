@@ -16,7 +16,7 @@ async function requireTeacher() {
 export async function GET() {
   const session = await requireTeacher();
   if (!session) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 403 });
   }
 
   await connectToDB();
@@ -38,7 +38,7 @@ export async function GET() {
 export async function POST(request) {
   const session = await requireTeacher();
   if (!session) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 403 });
   }
 
   try {
@@ -47,7 +47,7 @@ export async function POST(request) {
 
     if (!title || !description || !submissionDeadline || !presentationDate) {
       return NextResponse.json(
-        { error: 'All fields are required' },
+        { error: 'Vui lòng điền đủ các trường bắt buộc.' },
         { status: 400 }
       );
     }
@@ -56,7 +56,7 @@ export async function POST(request) {
 
     // Same rule as editing a topic: only one of the teacher's own classes (admins: any).
     if (classId && session.user.role !== 'admin' && !(await Class.exists({ _id: classId, teacherId: session.user.id }))) {
-      return NextResponse.json({ error: 'Class not found' }, { status: 404 });
+      return NextResponse.json({ error: 'Không tìm thấy lớp học.' }, { status: 404 });
     }
 
     const topic = await Topic.create({
@@ -87,7 +87,8 @@ export async function POST(request) {
     return NextResponse.json(topic.toObject(), { status: 201 });
   } catch (error) {
     console.error('Error creating topic:', error);
-    return NextResponse.json({ error: error.message || 'Failed to create topic' }, { status: 500 });
+    // The raw message (Mongoose's, in English) is only logged.
+    return NextResponse.json({ error: 'Không tạo được chủ đề. Vui lòng thử lại.' }, { status: 500 });
   }
 }
 

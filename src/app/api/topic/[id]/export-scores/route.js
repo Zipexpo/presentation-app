@@ -90,18 +90,18 @@ function getHeadersAndMap(questions) {
 export async function GET(request, { params }) {
     try {
         const session = await getServerSession(authOptions);
-        if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        if (!session) return NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 });
 
         const resolvedParams = await params;
         const topicId = resolvedParams.id;
 
-        if (!mongoose.Types.ObjectId.isValid(topicId)) return NextResponse.json({ error: 'Invalid Topic ID' }, { status: 400 });
+        if (!mongoose.Types.ObjectId.isValid(topicId)) return NextResponse.json({ error: 'Mã chủ đề không hợp lệ.' }, { status: 400 });
 
         const topic = await Topic.findById(topicId);
-        if (!topic) return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
+        if (!topic) return NextResponse.json({ error: 'Không tìm thấy chủ đề.' }, { status: 404 });
 
         if (topic.teacherId.toString() !== session.user.id && !topic.invitedTeachers?.includes(session.user.email)) {
-            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+            return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 403 });
         }
 
         const projects = await ProjectSubmission.find({ topicId }).lean();
@@ -284,6 +284,6 @@ export async function GET(request, { params }) {
 
     } catch (error) {
         console.error('Export error:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }

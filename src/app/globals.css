@@ -71,6 +71,95 @@
   }
 }
 
+/*
+ * PresentX glass theme. Everything below hangs off <html data-ui="app">, which the root layout
+ * removes on the presenter screen and the student's live view (src/lib/uiScope.js), so those two
+ * pages keep the tokens and background above.
+ */
+@layer base {
+  html[data-ui='app'] {
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 221 83% 53%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214 100% 96%;
+    --secondary-foreground: 222 60% 25%;
+    --muted: 214 40% 94%;
+    --muted-foreground: 215 19% 35%;
+    --accent: 214 100% 95%;
+    --accent-foreground: 224 64% 33%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 32% 86%;
+    --input: 214 32% 82%;
+    --ring: 221 83% 53%;
+    --radius: 0.75rem;
+  }
+
+  html[data-ui='app'] body {
+    font-family: var(--font-app), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    color: hsl(var(--foreground));
+    background-color: #eef4ff;
+    background-image:
+      radial-gradient(60rem 40rem at -10% -10%, rgb(125 211 252 / 0.45), transparent 60%),
+      radial-gradient(50rem 36rem at 110% 0%, rgb(165 180 252 / 0.45), transparent 60%),
+      radial-gradient(56rem 40rem at 50% 120%, rgb(153 246 228 / 0.3), transparent 60%);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Text that exists in both languages inside shared components (the dialog's "close" label):
+     only the one matching the page's theme stays in the accessibility tree. */
+  html[data-ui='app'] .ui-only-legacy,
+  html:not([data-ui='app']) .ui-only-app {
+    display: none;
+  }
+
+  /* Fields the shadcn defaults leave transparent get a light fill so they read on glass. */
+  html[data-ui='app'] :is(input, textarea, select).bg-transparent {
+    background-color: rgb(255 255 255 / 0.75);
+  }
+}
+
+@layer components {
+  /* Glass card: the one surface every page is built from (see components/app/Panel.jsx). */
+  .ui-panel {
+    @apply rounded-2xl border border-white/70 bg-white/65 backdrop-blur-xl;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 12px 32px -16px rgb(30 64 175 / 0.25);
+  }
+
+  /* For a whole card that is a link or a button. */
+  .ui-panel-hover {
+    @apply transition duration-200 hover:-translate-y-0.5 hover:bg-white/80;
+  }
+  .ui-panel-hover:hover {
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 18px 40px -18px rgb(30 64 175 / 0.35);
+  }
+
+  /* Block inside a panel: list rows, sub-sections, read-only fields. */
+  .ui-subtle {
+    @apply rounded-xl border border-white/70 bg-white/50;
+  }
+
+  /* Data tables inside a Panel with padded={false}. */
+  .ui-table {
+    @apply w-full text-left text-sm;
+  }
+  .ui-table thead th {
+    @apply whitespace-nowrap bg-white/50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500;
+  }
+  .ui-table tbody td {
+    @apply border-t border-slate-200/60 px-4 py-3 align-middle text-slate-700;
+  }
+  .ui-table tbody tr {
+    @apply transition-colors hover:bg-white/50;
+  }
+}
+
 @layer utilities {
   .glass {
     @apply bg-white/40 backdrop-blur-md border border-white/50 shadow-lg;

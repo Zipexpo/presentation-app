@@ -2,7 +2,7 @@ import { Html, Head, Preview, Body, Container, Text, Link, Section } from '@reac
 
 export default function PasswordResetEmail({ name, url }) {
   return (
-    <Html>
+    <Html lang="vi">
       <Head />
       <Preview>Đặt lại mật khẩu</Preview>
       <Body style={main}>

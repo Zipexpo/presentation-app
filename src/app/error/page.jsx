@@ -2,6 +2,10 @@
 
 import { useSearchParams } from 'next/navigation'
 import { Suspense } from 'react'
+import { CircleAlert } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { AuthCard } from '@/components/app/AuthCard'
+import { LoadingState } from '@/components/app/LoadingState'
 
 /** NextAuth's error codes, in words. The raw codes were shown, and decodeURIComponent on an
  *  already-decoded value threw on a stray "%", crashing the error page itself. */
@@ -21,27 +25,22 @@ function ErrorContent() {
   const error = searchParams.get('error')
 
   return (
-    <div className="max-w-md w-full space-y-6 text-center">
-      <h1 className="text-3xl font-bold text-gray-900">Lỗi đăng nhập</h1>
-      <p className="text-gray-600">
-        {MESSAGES[error] || 'Có lỗi khi đăng nhập. Thử lại.'}
-      </p>
-      <a
-        href="/login"
-        className="inline-flex justify-center rounded-md border border-transparent bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700"
-      >
-        Về trang đăng nhập
-      </a>
-    </div>
+    <AuthCard
+      icon={CircleAlert}
+      title="Lỗi đăng nhập"
+      description={MESSAGES[error] || 'Có lỗi khi đăng nhập. Thử lại.'}
+    >
+      <Button asChild className="w-full">
+        <a href="/login">Về trang đăng nhập</a>
+      </Button>
+    </AuthCard>
   )
 }
 
 export default function ErrorPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <Suspense fallback={<div>Loading...</div>}>
-        <ErrorContent />
-      </Suspense>
-    </div>
+    <Suspense fallback={<LoadingState fullPage />}>
+      <ErrorContent />
+    </Suspense>
   )
 }

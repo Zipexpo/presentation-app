@@ -6,6 +6,8 @@ import User from '@/models/User';
 import Class from '@/models/Class';
 import { publicActivation } from '@/lib/activation';
 
+const ROLES = ['student', 'teacher', 'admin'];
+
 async function requireAdmin() {
   const session = await getServerSession(authOptions);
   if (!session?.user || session.user.role !== 'admin') {
@@ -17,7 +19,7 @@ async function requireAdmin() {
 export async function GET() {
   const session = await requireAdmin();
   if (!session) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 403 });
   }
 
   await connectToDB();
@@ -46,12 +48,23 @@ export async function GET() {
 export async function PATCH(request) {
   const session = await requireAdmin();
   if (!session) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 403 });
   }
 
   const { id, role, active } = await request.json();
   if (!id) {
-    return NextResponse.json({ error: 'User id is required' }, { status: 400 });
+    return NextResponse.json({ error: 'Thiếu mã người dùng.' }, { status: 400 });
+  }
+  // findByIdAndUpdate skips schema validation, so an unknown role would have been stored as is.
+  if (role && !ROLES.includes(role)) {
+    return NextResponse.json({ error: 'Vai trò không hợp lệ.' }, { status: 400 });
+  }
+  // One click on their own row could take an admin's admin rights away (or lock them out).
+  if (String(id) === String(session.user.id) && (role || typeof active === 'boolean')) {
+    return NextResponse.json(
+      { error: 'Bạn không thể đổi vai trò hay vô hiệu hóa tài khoản của chính mình.' },
+      { status: 400 }
+    );
   }
 
   await connectToDB();
@@ -62,7 +75,7 @@ export async function PATCH(request) {
 
   const user = await User.findByIdAndUpdate(id, updates, { new: true });
   if (!user) {
-    return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    return NextResponse.json({ error: 'Không tìm thấy người dùng.' }, { status: 404 });
   }
 
   return NextResponse.json({
@@ -77,21 +90,24 @@ export async function PATCH(request) {
 export async function DELETE(request) {
   const session = await requireAdmin();
   if (!session) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 403 });
   }
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get('id');
 
   if (!id) {
-    return NextResponse.json({ error: 'User id is required' }, { status: 400 });
+    return NextResponse.json({ error: 'Thiếu mã người dùng.' }, { status: 400 });
+  }
+  if (String(id) === String(session.user.id)) {
+    return NextResponse.json({ error: 'Bạn không thể xóa tài khoản của chính mình.' }, { status: 400 });
   }
 
   await connectToDB();
 
   const user = await User.findByIdAndDelete(id);
   if (!user) {
-    return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    return NextResponse.json({ error: 'Không tìm thấy người dùng.' }, { status: 404 });
   }
 
   // Remove the user from any classes they are a part of
@@ -100,6 +116,6 @@ export async function DELETE(request) {
     { $pull: { students: id } }
   );
 
-  return NextResponse.json({ message: 'User deleted successfully' });
+  return NextResponse.json({ message: 'Đã xóa người dùng.' });
 }
 

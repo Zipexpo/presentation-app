@@ -2,13 +2,15 @@ import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Save, FolderOpen, Trash2, X, Plus, Check } from 'lucide-react';
+import { Save, FolderOpen, Trash2 } from 'lucide-react';
 import {
     Dialog,
     DialogContent,
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { EmptyState } from '@/components/app/EmptyState';
+import { LoadingState } from '@/components/app/LoadingState';
 
 export default function PresetManager({ type, onLoad, onSave, currentConfig }) {
     const [presets, setPresets] = useState([]);
@@ -62,7 +64,7 @@ export default function PresetManager({ type, onLoad, onSave, currentConfig }) {
     };
 
     const handleDelete = async (id) => {
-        if (!confirm('Are you sure you want to delete this preset?')) return;
+        if (!confirm('Bạn có chắc muốn xóa mẫu tiêu chí này?')) return;
         try {
             const res = await fetch(`/api/teacher/presets/${id}`, { method: 'DELETE' });
             if (res.ok) {
@@ -75,72 +77,82 @@ export default function PresetManager({ type, onLoad, onSave, currentConfig }) {
 
     return (
         <>
-            <div className="flex gap-2">
-                <Button variant="outline" size="sm" type="button" onClick={() => { setMode('load'); setIsOpen(true); }} className="text-slate-600 border-slate-300">
-                    <FolderOpen className="w-4 h-4 mr-1.5" /> Load Preset
+            <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" type="button" onClick={() => { setMode('load'); setIsOpen(true); }}>
+                    <FolderOpen /> Dùng mẫu tiêu chí
                 </Button>
-                <Button variant="outline" size="sm" type="button" onClick={() => { setMode('save'); setIsOpen(true); }} className="text-blue-600 border-blue-200 bg-blue-50/50 hover:bg-blue-100">
-                    <Save className="w-4 h-4 mr-1.5" /> Save as Preset
+                <Button variant="secondary" size="sm" type="button" onClick={() => { setMode('save'); setIsOpen(true); }}>
+                    <Save /> Lưu thành mẫu
                 </Button>
             </div>
 
             <Dialog open={isOpen} onOpenChange={setIsOpen}>
-                <DialogContent className="sm:max-w-md bg-white border-none shadow-xl">
+                <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2 text-slate-800">
-                            {mode === 'save' ? <Save className="w-5 h-5 text-blue-600" /> : <FolderOpen className="w-5 h-5 text-slate-600" />}
-                            {mode === 'save' ? 'Save New Preset' : 'Load Preset'}
+                        <DialogTitle className="flex items-center gap-2 text-slate-900">
+                            {mode === 'save' ? <Save className="h-5 w-5 text-blue-600" /> : <FolderOpen className="h-5 w-5 text-blue-600" />}
+                            {mode === 'save' ? 'Lưu mẫu tiêu chí mới' : 'Chọn mẫu tiêu chí'}
                         </DialogTitle>
                     </DialogHeader>
 
                     {mode === 'save' ? (
-                        <div className="space-y-4 py-4">
-                            <div>
-                                <Label className="text-slate-600 mb-1.5 block">Preset Name</Label>
+                        <div className="space-y-4">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="preset-name">Tên mẫu</Label>
                                 <Input
-                                    placeholder="e.g. Standard Final Grading"
+                                    id="preset-name"
+                                    placeholder="Ví dụ: Chấm điểm cuối kỳ"
                                     value={newPresetName}
                                     onChange={(e) => setNewPresetName(e.target.value)}
-                                    className="bg-slate-50 border-slate-200"
                                 />
                             </div>
-                            <div className="bg-slate-50 p-3 rounded text-xs text-slate-500 border border-slate-100">
-                                This will save the current <strong>{type === 'rubric' ? 'Grading Rubric' : 'Survey Questions'}</strong> as a reusable template.
+                            <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs text-slate-600">
+                                Thao tác này lưu <strong className="text-slate-800">{type === 'rubric' ? 'tiêu chí chấm điểm' : 'bộ câu hỏi khảo sát'}</strong> hiện tại thành một mẫu để dùng lại.
                             </div>
                             <div className="flex justify-end gap-2">
-                                <Button variant="ghost" type="button" onClick={() => setIsOpen(false)}>Cancel</Button>
-                                <Button onClick={handleSave} disabled={!newPresetName} className="bg-blue-600 hover:bg-blue-700 text-white">Save</Button>
+                                <Button variant="outline" type="button" onClick={() => setIsOpen(false)}>Hủy</Button>
+                                <Button onClick={handleSave} disabled={!newPresetName}>Lưu</Button>
                             </div>
                         </div>
                     ) : (
-                        <div className="space-y-4 py-4">
+                        <div>
                             {loading ? (
-                                <div className="text-center py-8 text-slate-400 text-sm animate-pulse">Loading presets...</div>
+                                <LoadingState label="Đang tải mẫu tiêu chí…" className="py-8" />
                             ) : presets.length === 0 ? (
-                                <div className="text-center py-8 text-slate-500 text-sm bg-slate-50 rounded-lg border border-dashed border-slate-200">
-                                    No saved {type} presets found.
-                                </div>
+                                <EmptyState
+                                    icon={FolderOpen}
+                                    title="Chưa có mẫu tiêu chí nào"
+                                    description="Bấm “Lưu thành mẫu” để lưu bộ câu hỏi hiện tại và dùng lại cho chủ đề khác."
+                                    className="py-8"
+                                />
                             ) : (
-                                <div className="space-y-2 max-h-[300px] overflow-y-auto p-1">
+                                <ul className="max-h-[300px] space-y-2 overflow-y-auto p-1">
                                     {presets.map(preset => (
-                                        <div key={preset._id} className="flex items-center justify-between p-3 bg-white border border-slate-100 rounded-lg shadow-sm hover:border-blue-200 hover:shadow-md transition group">
-                                            <div className="flex-1">
-                                                <h4 className="font-semibold text-slate-800 text-sm">{preset.name}</h4>
-                                                <p className="text-xs text-slate-400">
-                                                    {new Date(preset.createdAt).toLocaleDateString()} &bull; {Array.isArray(preset.data) ? `${preset.data.length} items` : 'Config'}
+                                        <li key={preset._id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 transition-colors hover:border-blue-200">
+                                            <div className="min-w-0 flex-1">
+                                                <h4 className="truncate text-sm font-semibold text-slate-900">{preset.name}</h4>
+                                                <p className="text-xs text-slate-500">
+                                                    {new Date(preset.createdAt).toLocaleDateString('vi-VN')} &bull; {Array.isArray(preset.data) ? `${preset.data.length} mục` : 'Cấu hình'}
                                                 </p>
                                             </div>
-                                            <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <Button size="sm" variant="ghost" className="h-8 w-8 text-red-400 hover:text-red-600 hover:bg-red-50" onClick={() => handleDelete(preset._id)}>
-                                                    <Trash2 className="w-4 h-4" />
+                                            <div className="flex shrink-0 items-center gap-1">
+                                                <Button
+                                                    size="icon"
+                                                    variant="ghost"
+                                                    className="h-8 w-8 text-red-500 hover:bg-red-50 hover:text-red-600"
+                                                    aria-label={`Xóa mẫu ${preset.name}`}
+                                                    title="Xóa mẫu tiêu chí"
+                                                    onClick={() => handleDelete(preset._id)}
+                                                >
+                                                    <Trash2 />
                                                 </Button>
-                                                <Button size="sm" onClick={() => { onLoad(preset.data); setIsOpen(false); }} className="h-8 bg-slate-800 hover:bg-slate-900 text-white text-xs">
-                                                    Load
+                                                <Button size="sm" onClick={() => { onLoad(preset.data); setIsOpen(false); }}>
+                                                    Dùng mẫu
                                                 </Button>
                                             </div>
-                                        </div>
+                                        </li>
                                     ))}
-                                </div>
+                                </ul>
                             )}
                         </div>
                     )}

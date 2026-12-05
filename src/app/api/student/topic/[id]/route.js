@@ -17,7 +17,7 @@ export async function GET(request, { params }) {
         const topic = await Topic.findById(id).lean();
 
         if (!topic) {
-            return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
+            return NextResponse.json({ error: 'Không tìm thấy chủ đề.' }, { status: 404 });
         }
 
         // Apply defaults for submissionConfig and labels if missing (since .lean() doesn't apply schema defaults)
@@ -45,20 +45,18 @@ export async function GET(request, { params }) {
         let existingSubmission = null;
 
         if (session?.user?.id) {
-            // Find by submitterId OR if user's email is in members list
+            // The same matches as the student dashboard: the submitter, or a member listed by e-mail
+            // or MSSV. A teammate listed only by MSSV saw the project there but got an empty form here.
             const user = await User.findById(session.user.id);
-            const userEmail = user?.email;
 
-            const query = { topicId: id };
-
-            if (userEmail) {
-                query.$or = [
+            const query = {
+                topicId: id,
+                $or: [
                     { submitterId: session.user.id },
-                    { 'members.email': userEmail }
-                ];
-            } else {
-                query.submitterId = session.user.id;
-            }
+                    ...(user?.email ? [{ 'members.email': user.email }] : []),
+                    ...(user?.studentId ? [{ 'members.studentId': user.studentId }] : []),
+                ],
+            };
 
             existingSubmission = await ProjectSubmission.findOne(query);
         }
@@ -66,6 +64,6 @@ export async function GET(request, { params }) {
         return NextResponse.json({ topic, existingSubmission });
     } catch (error) {
         console.error(error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }

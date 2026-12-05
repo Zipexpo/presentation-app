@@ -11,26 +11,29 @@ export async function POST(request) {
     try {
         const session = await getServerSession(authOptions);
         if (!session?.user?.id) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+            return NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 });
         }
 
         const body = await request.json();
         const { topicId, groupNumber, projectName, members, links, resources, additionalMaterials } = body;
+        // The form has sent the group's name all along and the model has a field for it, but it was
+        // never saved, so the name a group typed was lost and the form came back empty.
+        const groupName = typeof body.groupName === 'string' ? body.groupName.trim().slice(0, 200) || undefined : undefined;
 
         if (!topicId || !projectName) {
-            return NextResponse.json({ error: 'Topic ID and Project Name are required' }, { status: 400 });
+            return NextResponse.json({ error: 'Thiếu chủ đề hoặc tên dự án.' }, { status: 400 });
         }
 
         await connectToDB();
 
         const topic = await Topic.findById(topicId);
         if (!topic) {
-            return NextResponse.json({ error: 'Topic not found' }, { status: 404 });
+            return NextResponse.json({ error: 'Không tìm thấy chủ đề.' }, { status: 404 });
         }
 
         const now = new Date();
         if (topic.submissionDeadline && now > new Date(topic.submissionDeadline)) {
-            return NextResponse.json({ error: 'Submission deadline has passed' }, { status: 400 });
+            return NextResponse.json({ error: 'Đã quá hạn nộp bài.' }, { status: 400 });
         }
 
         // CLASS RESTRICTION CHECK
@@ -46,7 +49,7 @@ export async function POST(request) {
 
                 // 1. Check Submitter
                 if (!allowedStudentIds.includes(session.user.id)) {
-                    return NextResponse.json({ error: 'You are not enrolled in this class.' }, { status: 403 });
+                    return NextResponse.json({ error: 'Bạn không có trong danh sách lớp của chủ đề này.' }, { status: 403 });
                 }
 
                 // 2. Check Members
@@ -69,7 +72,7 @@ export async function POST(request) {
 
                     if (!isAllowed) {
                         return NextResponse.json({
-                            error: `Team member ${member.name} (${email || sId}) is not in this class.`
+                            error: `Thành viên ${member.name} (${email || sId}) không có trong lớp này.`
                         }, { status: 400 });
                     }
                 }
@@ -79,18 +82,17 @@ export async function POST(request) {
         // Check if there's an existing submission for this topic that this user can edit
         // (Either they are the submitter, OR they are in the members list)
         const user = await User.findById(session.user.id);
-        const userEmail = user?.email;
 
-        let matchQuery = { topicId, submitterId: session.user.id };
-        if (userEmail) {
-            matchQuery = {
-                topicId,
-                $or: [
-                    { submitterId: session.user.id },
-                    { 'members.email': userEmail }
-                ]
-            };
-        }
+        // The same matches as the student dashboard (submitter, or a member by e-mail or MSSV). A
+        // teammate listed only by MSSV saw the group's project there, but saving made a second one.
+        const matchQuery = {
+            topicId,
+            $or: [
+                { submitterId: session.user.id },
+                ...(user?.email ? [{ 'members.email': user.email }] : []),
+                ...(user?.studentId ? [{ 'members.studentId': user.studentId }] : []),
+            ],
+        };
 
         let existing = await ProjectSubmission.findOne(matchQuery);
 
@@ -98,6 +100,7 @@ export async function POST(request) {
         if (existing) {
             // Update existing
             existing.groupNumber = groupNumber;
+            existing.groupName = groupName;
             existing.projectName = projectName;
             existing.members = members;
             existing.videoLink = links?.video;
@@ -124,6 +127,7 @@ export async function POST(request) {
                 topicId,
                 submitterId: session.user.id,
                 groupNumber,
+                groupName,
                 projectName,
                 members,
                 videoLink: links?.video,
@@ -144,6 +148,6 @@ export async function POST(request) {
         return NextResponse.json({ success: true, submission }, { status: 201 });
     } catch (error) {
         console.error('Submission error:', error);
-        return NextResponse.json({ error: 'Failed to submit project' }, { status: 500 });
+        return NextResponse.json({ error: 'Không nộp được bài. Vui lòng thử lại.' }, { status: 500 });
     }
 }

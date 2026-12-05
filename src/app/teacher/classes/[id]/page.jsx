@@ -3,14 +3,26 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
-import Link from 'next/link';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import Papa from 'papaparse';
+import { CircleAlert, CircleCheck, Download, FileUp, Loader2, SearchX, Send, Upload, UserCog, Users } from 'lucide-react';
 import { ActivationBadge, StudentAccessDialog } from '@/components/StudentAccess';
+import { PageHeader } from '@/components/app/PageHeader';
+import { Panel } from '@/components/app/Panel';
+import { EmptyState } from '@/components/app/EmptyState';
+import { LoadingState } from '@/components/app/LoadingState';
+import { FileField } from '@/components/app/FileField';
+import { cn } from '@/lib/utils';
+
+// Column names the CSV importer and its template use. They stay in English: the template file is
+// read back by handleImport, so only the explanation around them is translated.
+const CSV_COLUMNS = [
+    { name: 'Student ID', hint: 'MSSV' },
+    { name: 'Name', hint: 'họ và tên' },
+    { name: 'Email', hint: 'email của sinh viên' },
+    { name: 'Birthday(DD/MM/YYYY)', hint: 'ngày sinh, không bắt buộc' },
+];
 
 export default function ClassDetailPage() {
     const params = useParams();
@@ -46,7 +58,7 @@ export default function ClassDetailPage() {
             }
         } catch (error) {
             console.error('Failed to fetch class', error);
-            setNotification({ type: 'error', message: 'Failed to fetch class details.' });
+            setNotification({ type: 'error', message: 'Không tải được thông tin lớp học.' });
         } finally {
             setLoading(false);
         }
@@ -73,7 +85,7 @@ export default function ClassDetailPage() {
                 const lines = results.data;
 
                 if (!lines || lines.length === 0) {
-                    setImportResult({ error: 'No data found in CSV' });
+                    setImportResult({ error: 'Không có dữ liệu trong tệp CSV.' });
                     setImporting(false);
                     return;
                 }
@@ -96,7 +108,7 @@ export default function ClassDetailPage() {
                 }
 
                 if (students.length === 0) {
-                    setImportResult({ error: 'No valid students found in CSV' });
+                    setImportResult({ error: 'Không tìm thấy sinh viên hợp lệ nào trong tệp CSV.' });
                     setImporting(false);
                     return;
                 }
@@ -135,11 +147,11 @@ export default function ClassDetailPage() {
                             }
                         } else {
                             failedBatches++;
-                            totalErrors.push({ error: `Batch ${i + 1} failed: ${data.error || 'Unknown error'}` });
+                            totalErrors.push({ error: `Đợt ${i + 1} bị lỗi: ${data.error || 'lỗi không xác định'}` });
                         }
                     } catch (err) {
                         failedBatches++;
-                        totalErrors.push({ error: `Network error on batch ${i + 1}: ${err.message}` });
+                        totalErrors.push({ error: `Lỗi kết nối ở đợt ${i + 1}: ${err.message}` });
                     }
 
                     const percentComplete = 50 + Math.round(((i + 1) / chunks.length) * 50);
@@ -159,10 +171,10 @@ export default function ClassDetailPage() {
                     setCsvFile(null);
                     setNotification({
                         type: 'success',
-                        message: `Process complete: Imported ${totalAdded} students${totalRenamed.length > 0 ? `, updated ${totalRenamed.length} names` : ''}. ${totalErrors.length > 0 ? `(${totalErrors.length} warnings)` : ''}`
+                        message: `Đã nhập xong: thêm ${totalAdded} sinh viên${totalRenamed.length > 0 ? `, cập nhật tên ${totalRenamed.length} sinh viên` : ''}. ${totalErrors.length > 0 ? `(${totalErrors.length} cảnh báo)` : ''}`
                     });
                 } else if (totalErrors.length > 0) {
-                    setNotification({ type: 'error', message: 'Import failed for all students.' });
+                    setNotification({ type: 'error', message: 'Không nhập được sinh viên nào.' });
                 }
 
                 setImportProgress(100);
@@ -170,9 +182,9 @@ export default function ClassDetailPage() {
                 setTimeout(() => setImportProgress(0), 3000);
             },
             error: (error) => {
-                setImportResult({ error: 'Failed to parse CSV: ' + error.message });
+                setImportResult({ error: 'Không đọc được tệp CSV: ' + error.message });
                 setImporting(false);
-                setNotification({ type: 'error', message: 'CSV Parse Error: ' + error.message });
+                setNotification({ type: 'error', message: 'Lỗi đọc tệp CSV: ' + error.message });
             },
         });
     };
@@ -196,14 +208,14 @@ export default function ClassDetailPage() {
             });
             const data = await res.json();
             if (res.ok) {
-                setNotification({ type: 'success', message: `Email sent successfully to ${student.name}!` });
+                setNotification({ type: 'success', message: `Đã gửi email cho ${student.name}.` });
                 fetchClassData(); // Refresh component
             } else {
-                setNotification({ type: 'error', message: data.error || 'Failed to send email' });
+                setNotification({ type: 'error', message: data.error || 'Không gửi được email.' });
             }
         } catch (error) {
             console.error(error);
-            setNotification({ type: 'error', message: 'Error sending email. Please try again.' });
+            setNotification({ type: 'error', message: 'Không gửi được email. Vui lòng thử lại.' });
         } finally {
             setResendingId(null);
             setTimeout(() => setNotification((prev) => prev?.type === 'success' ? null : prev), 5000);
@@ -220,170 +232,242 @@ export default function ClassDetailPage() {
         a.click();
     };
 
-    if (loading) return <div className="p-6">Loading...</div>;
-    if (!classData) return <div className="p-6">Class not found</div>;
+    if (loading) return <LoadingState fullPage label="Đang tải lớp học…" />;
+    if (!classData) {
+        return (
+            <>
+                <PageHeader back={{ href: '/teacher/classes', label: 'Lớp học' }} title="Không tìm thấy lớp học" />
+                <EmptyState
+                    icon={SearchX}
+                    title="Lớp học này không tồn tại hoặc bạn không có quyền xem"
+                    description="Kiểm tra lại đường dẫn, hoặc quay lại danh sách lớp học."
+                />
+            </>
+        );
+    }
+
+    const studentCount = classData.students?.length || 0;
 
     return (
-        <div className="container mx-auto p-6 max-w-5xl">
-            <div className="mb-6 flex gap-4 items-center">
-                <Link href="/teacher/classes" className="text-blue-500 hover:underline">← Back to Classes</Link>
-            </div>
-
-            <div className="bg-white rounded-lg shadow-sm border p-6 mb-8">
-                <h1 className="text-3xl font-bold mb-2">{classData.name}</h1>
-                <p className="text-gray-500">Manage students and settings.</p>
-            </div>
+        <>
+            <PageHeader
+                back={{ href: '/teacher/classes', label: 'Lớp học' }}
+                title={classData.name}
+                description="Quản lý danh sách sinh viên và việc đăng nhập của từng sinh viên trong lớp."
+            />
 
             {notification && (
-                <div className="mb-6">
-                    <Alert variant={notification.type === 'error' ? 'destructive' : 'default'} className={notification.type === 'success' ? 'border-green-500 text-green-700 bg-green-50' : ''}>
-                        {notification.type === 'success' && (
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-check-circle mr-2"><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg>
-                        )}
-                        <AlertTitle>{notification.type === 'success' ? 'Success' : 'Error'}</AlertTitle>
-                        <AlertDescription>{notification.message}</AlertDescription>
-                    </Alert>
+                <div
+                    role={notification.type === 'error' ? 'alert' : 'status'}
+                    className={cn(
+                        'mb-6 flex items-start gap-3 rounded-xl border px-4 py-3 text-sm',
+                        notification.type === 'success'
+                            ? 'border-emerald-200 bg-emerald-50/80 text-emerald-700'
+                            : 'border-red-200 bg-red-50/80 text-red-700'
+                    )}
+                >
+                    {notification.type === 'success'
+                        ? <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                        : <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
+                    <div className="min-w-0">
+                        <p className="font-medium">{notification.type === 'success' ? 'Thành công' : 'Đã có lỗi xảy ra'}</p>
+                        <p className="mt-0.5">{notification.message}</p>
+                    </div>
                 </div>
             )}
 
-            <div className="grid gap-8 md:grid-cols-3">
-                <div className="md:col-span-2 space-y-6">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Students ({classData.students?.length})</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            {classData.students && classData.students.length > 0 ? (
-                                <div className="border rounded-md overflow-hidden">
-                                    <table className="w-full text-sm text-left">
-                                        <thead className="bg-gray-50 text-gray-700">
-                                            <tr>
-                                                <th className="p-3 border-b">ID</th>
-                                                <th className="p-3 border-b">Name</th>
-                                                <th className="p-3 border-b">Email</th>
-                                                <th className="p-3 border-b">Đăng nhập</th>
-                                                <th className="p-3 border-b">Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {classData.students.map(s => (
-                                                <tr key={s._id} className="border-b last:border-0 hover:bg-gray-50 group">
-                                                    <td className="p-3 font-mono text-gray-600">{s.studentId || '-'}</td>
-                                                    <td className="p-3 font-medium">{s.name}</td>
-                                                    <td className="p-3 text-gray-500">
-                                                        <div className="flex items-center gap-2">
-                                                            {s.email}
-                                                            {s.accountCreationEmailSent ? (
-                                                                <span title="Email sent" className="text-green-500">
-                                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-check-circle-2"><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></svg>
-                                                                </span>
-                                                            ) : (
-                                                                <span title="Email not sent" className="text-amber-500">
-                                                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-alert-circle"><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></svg>
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                    <td className="p-3">
-                                                        <ActivationBadge activation={s.activation} />
-                                                    </td>
-                                                    <td className="p-3 text-right">
-                                                        <div className="flex justify-end gap-2">
-                                                            <Button
-                                                                variant="outline"
-                                                                size="xs"
-                                                                className="h-7 text-xs"
-                                                                onClick={() => setAccessFor(s)}
-                                                            >
-                                                                Quản lý
-                                                            </Button>
-                                                            <Button
-                                                                variant="outline"
-                                                                size="xs"
-                                                                className="h-7 text-xs"
-                                                                onClick={() => handleResendEmail(s)}
-                                                                disabled={resendingId === s._id}
-                                                            >
-                                                                {resendingId === s._id ? 'Sending...' : 'Resend Email'}
-                                                            </Button>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            ) : (
-                                <p className="text-gray-500 italic">No students in this class yet.</p>
-                            )}
-                        </CardContent>
-                    </Card>
-                </div>
+            <div className="grid items-start gap-6 xl:grid-cols-3">
+                <Panel
+                    className="min-w-0 xl:col-span-2"
+                    title="Sinh viên"
+                    description={`${studentCount} sinh viên`}
+                    icon={Users}
+                    padded={false}
+                >
+                    {classData.students && classData.students.length > 0 ? (
+                        <div className="overflow-x-auto">
+                            <table className="ui-table">
+                                <thead>
+                                    <tr>
+                                        <th>MSSV</th>
+                                        <th>Sinh viên</th>
+                                        <th>Đăng nhập</th>
+                                        <th className="text-right">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {classData.students.map(s => (
+                                        <tr key={s._id}>
+                                            <td className="whitespace-nowrap font-mono text-slate-600">{s.studentId || '-'}</td>
+                                            {/* Name and email share a cell, as on the admin's user list: in their own
+                                                column the emails broke in the middle on a laptop screen. */}
+                                            <td>
+                                                <p className="font-medium text-slate-900">{s.name}</p>
+                                                <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+                                                    <span className="whitespace-nowrap">{s.email}</span>
+                                                    {s.accountCreationEmailSent ? (
+                                                        <span title="Đã gửi email tạo tài khoản" className="shrink-0 text-emerald-500">
+                                                            <CircleCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                                            <span className="sr-only">Đã gửi email tạo tài khoản</span>
+                                                        </span>
+                                                    ) : (
+                                                        <span title="Chưa gửi email tạo tài khoản" className="shrink-0 text-amber-500">
+                                                            <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                                                            <span className="sr-only">Chưa gửi email tạo tài khoản</span>
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <ActivationBadge activation={s.activation} />
+                                            </td>
+                                            <td className="text-right">
+                                                <div className="flex justify-end gap-1">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8 text-slate-500 hover:text-blue-700"
+                                                        title="Quản lý đăng nhập"
+                                                        aria-label={`Quản lý đăng nhập của ${s.name}`}
+                                                        onClick={() => setAccessFor(s)}
+                                                    >
+                                                        <UserCog />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8 text-slate-500 hover:text-blue-700"
+                                                        title={resendingId === s._id ? 'Đang gửi…' : 'Gửi lại email (đặt lại mật khẩu)'}
+                                                        aria-label={resendingId === s._id ? `Đang gửi email cho ${s.name}` : `Gửi lại email cho ${s.name}`}
+                                                        onClick={() => handleResendEmail(s)}
+                                                        disabled={resendingId === s._id}
+                                                    >
+                                                        {resendingId === s._id ? <Loader2 className="animate-spin" /> : <Send />}
+                                                    </Button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    ) : (
+                        <div className="p-5 sm:p-6">
+                            <EmptyState
+                                icon={Users}
+                                title="Lớp chưa có sinh viên nào"
+                                description="Nhập danh sách sinh viên từ tệp CSV ở mục “Nhập danh sách sinh viên”."
+                            />
+                        </div>
+                    )}
+                </Panel>
 
-                <div className="space-y-6">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Import Students</CardTitle>
-                            <CardDescription>
-                                Bulk add students via CSV. Re-uploading corrects names by Student ID.
-                                Cột Birthday (DD/MM/YYYY) là mã kích hoạt mặc định: sinh viên vào /activate, nhập MSSV + ngày sinh rồi liên kết Google.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            <div className="space-y-2">
-                                <Label>Select CSV File</Label>
-                                <Input type="file" accept=".csv" onChange={handleFileChange} />
+                <Panel
+                    className="min-w-0"
+                    title="Nhập danh sách sinh viên"
+                    description="Thêm nhiều sinh viên cùng lúc từ tệp CSV."
+                    icon={FileUp}
+                >
+                    <div className="space-y-4">
+                        <div className="ui-subtle space-y-2 p-3 text-xs leading-relaxed text-slate-600">
+                            <p className="font-medium text-slate-700">
+                                Tệp CSV có các cột theo đúng thứ tự dưới đây. Nên dùng tệp mẫu và giữ nguyên dòng tiêu đề:
+                            </p>
+                            <ol className="list-decimal space-y-1 pl-4">
+                                {CSV_COLUMNS.map((col) => (
+                                    <li key={col.name}>
+                                        <code className="rounded bg-white/80 px-1 py-0.5 font-mono text-[11px] text-slate-800 ring-1 ring-inset ring-slate-200">
+                                            {col.name}
+                                        </code>
+                                        : {col.hint}
+                                    </li>
+                                ))}
+                            </ol>
+                            <p>Lưu tệp ở dạng CSV UTF-8 để giữ đúng dấu tiếng Việt.</p>
+                            <p>Tải lên lại danh sách đã sửa sẽ cập nhật họ tên theo MSSV.</p>
+                            <p>
+                                Ngày sinh (DD/MM/YYYY) là mã kích hoạt mặc định: sinh viên vào trang /activate, nhập MSSV và
+                                ngày sinh rồi liên kết tài khoản Google.
+                            </p>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="roster-file">Chọn tệp CSV</Label>
+                            <FileField id="roster-file" accept=".csv" onChange={handleFileChange} fileName={csvFile?.name || ''} />
+                        </div>
+
+                        {importing && (
+                            <div
+                                role="progressbar"
+                                aria-label="Tiến độ nhập"
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={importProgress}
+                                className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80"
+                            >
+                                <div className="h-full rounded-full bg-blue-600 transition-all duration-300" style={{ width: `${importProgress}%` }}></div>
                             </div>
+                        )}
 
-                            {importing && (
-                                <div className="w-full bg-gray-200 rounded-full h-2.5 mb-4">
-                                    <div className="bg-blue-600 h-2.5 rounded-full transition-all duration-300" style={{ width: `${importProgress}%` }}></div>
-                                </div>
-                            )}
+                        <Button className="w-full" onClick={handleImport} disabled={!csvFile || importing}>
+                            {importing ? <Loader2 className="animate-spin" /> : <Upload />}
+                            {importing ? `Đang nhập… ${importProgress}%` : 'Tải lên và nhập'}
+                        </Button>
 
-                            <Button className="w-full" onClick={handleImport} disabled={!csvFile || importing}>
-                                {importing ? `Importing... ${importProgress}%` : 'Upload & Import'}
-                            </Button>
+                        {importResult && (
+                            <div
+                                className={cn(
+                                    'rounded-xl border px-4 py-3 text-sm',
+                                    importResult.success
+                                        ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800'
+                                        : 'border-red-200 bg-red-50/80 text-red-700'
+                                )}
+                            >
+                                {importResult.success ? (
+                                    <>
+                                        <p className="font-semibold">Đã nhập xong</p>
+                                        <p>Đã thêm {importResult.addedCount} sinh viên.</p>
+                                        {importResult.renamed?.length > 0 && (
+                                            <div className="mt-2 text-xs">
+                                                <p className="font-semibold">Đã cập nhật họ tên ({importResult.renamed.length}):</p>
+                                                <ul className="list-disc pl-4">
+                                                    {importResult.renamed.map((r, i) => (
+                                                        <li key={i}><span className="font-mono">{r.studentId}</span>: {r.from} → {r.to}</li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
+                                        {importResult.errors?.length > 0 && (
+                                            <div className="mt-2 text-xs text-amber-800">
+                                                <p className="font-semibold">Cảnh báo:</p>
+                                                <ul className="list-disc pl-4">
+                                                    {importResult.errors.map((e, i) => (
+                                                        <li key={i}>{e.error}{e.student?.email && ` (${e.student.email})`}</li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
+                                    </>
+                                ) : (
+                                    <>
+                                        {importResult.error && <p>{importResult.error}</p>}
+                                        {importResult.errors?.length > 0 && (
+                                            <ul className="list-disc pl-4 text-xs">
+                                                {importResult.errors.map((e, i) => (
+                                                    <li key={i}>{e.error}{e.student?.email && ` (${e.student.email})`}</li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        )}
 
-                            {importResult && (
-                                <div className={`mt-2 p-3 text-sm rounded ${importResult.success ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
-                                    {importResult.success ? (
-                                        <>
-                                            <p className="font-bold">Success!</p>
-                                            <p>Added {importResult.addedCount} students.</p>
-                                            {importResult.renamed?.length > 0 && (
-                                                <div className="mt-2 text-xs">
-                                                    <p className="font-semibold">Names updated ({importResult.renamed.length}):</p>
-                                                    <ul className="list-disc pl-4">
-                                                        {importResult.renamed.map((r, i) => (
-                                                            <li key={i}><span className="font-mono">{r.studentId}</span>: {r.from} → {r.to}</li>
-                                                        ))}
-                                                    </ul>
-                                                </div>
-                                            )}
-                                            {importResult.errors?.length > 0 && (
-                                                <div className="mt-2 text-xs">
-                                                    <p className="font-semibold">Warnings:</p>
-                                                    <ul className="list-disc pl-4">
-                                                        {importResult.errors.map((e, i) => (
-                                                            <li key={i}>{e.error}{e.student?.email && ` (${e.student.email})`}</li>
-                                                        ))}
-                                                    </ul>
-                                                </div>
-                                            )}
-                                        </>
-                                    ) : (
-                                        <p>{importResult.error}</p>
-                                    )}
-                                </div>
-                            )}
-
-                            <Button variant="outline" size="sm" className="w-full" onClick={downloadTemplate}>
-                                Download Template
-                            </Button>
-                        </CardContent>
-                    </Card>
-                </div>
+                        <Button variant="outline" size="sm" className="w-full" onClick={downloadTemplate}>
+                            <Download /> Tải tệp mẫu
+                        </Button>
+                    </div>
+                </Panel>
             </div>
 
             <StudentAccessDialog
@@ -400,19 +484,20 @@ export default function ClassDetailPage() {
             <Dialog open={confirmDialog.open} onOpenChange={(open) => setConfirmDialog(prev => ({ ...prev, open }))}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Confirm Resend Credientials</DialogTitle>
+                        <DialogTitle>Xác nhận gửi lại thông tin đăng nhập</DialogTitle>
                         <DialogDescription>
-                            This will <strong>reset the password</strong> for <strong>{confirmDialog.student?.name}</strong> and send them a new welcome email.
+                            Thao tác này sẽ <strong>đặt lại mật khẩu</strong> của <strong>{confirmDialog.student?.name}</strong> và
+                            gửi cho sinh viên một email chào mừng mới.
                             <br /><br />
-                            Are you sure you want to proceed?
+                            Bạn có chắc muốn tiếp tục?
                         </DialogDescription>
                     </DialogHeader>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setConfirmDialog({ open: false, student: null })}>Cancel</Button>
-                        <Button onClick={confirmResend}>Yes, Resend Email</Button>
+                    <DialogFooter className="gap-2 sm:space-x-0">
+                        <Button variant="outline" onClick={() => setConfirmDialog({ open: false, student: null })}>Hủy</Button>
+                        <Button onClick={confirmResend}>Gửi lại email</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-        </div>
+        </>
     );
 }
