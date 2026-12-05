@@ -4,12 +4,13 @@ import { cn } from '@/lib/utils';
 
 /**
  * Title row of a page: optional back link, title, one-line description and actions on the right.
- * `back` is { href, label }.
+ * The actions move under the title when they would leave it less than 36rem, so a long title
+ * with several buttons is not squeezed into a narrow column. `back` is { href, label }.
  */
 export function PageHeader({ title, description, actions, back, className }) {
   return (
-    <div className={cn('mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between', className)}>
-      <div className="min-w-0">
+    <div className={cn('mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4', className)}>
+      <div className="min-w-0 grow basis-[36rem]">
         {back && (
           <Link
             href={back.href}
@@ -22,7 +23,8 @@ export function PageHeader({ title, description, actions, back, className }) {
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
         {description && <p className="mt-1.5 max-w-3xl text-sm text-slate-600 sm:text-base">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {/* On a phone the buttons stretch to fill each row instead of leaving ragged gaps. */}
+      {actions && <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>a]:grow max-sm:[&>button]:grow">{actions}</div>}
     </div>
   );
 }

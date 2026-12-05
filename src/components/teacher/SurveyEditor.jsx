@@ -1,19 +1,60 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { X, Upload } from 'lucide-react';
-import { useId, useState } from 'react';
+import { X, Upload, AlertTriangle, Lock } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
 import {
     Dialog,
     DialogContent,
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog"
+import { stepFor, levelBands, formatScore, scoreKeyClashes } from '@/lib/rubricScoring';
+import { checkForm, scoredItems } from '@/lib/rubricGuard';
 
-export default function SurveyEditor({ questions, onChange, onImport }) {
+// Notch sizes a teacher can pick for scoring inside a level ('auto' leaves scoreStep unset).
+const STEP_CHOICES = [
+    { value: '0', label: 'Tắt: chỉ chọn mức' },
+    { value: '0.25', label: 'Bước 0.25 điểm' },
+    { value: '0.5', label: 'Bước 0.5 điểm' },
+    { value: '1', label: 'Bước 1 điểm' },
+];
+
+const rangeText = (lo, hi) => (Math.abs(hi - lo) < 1e-9 ? formatScore(hi) : `${formatScore(lo)}–${formatScore(hi)}`);
+
+// What graders on the live page get from a matrix: the notch size and each level's score range.
+function matrixScale(q) {
+    const tops = (q.columns || []).map((c) => (typeof c.baseScore === 'number' && Number.isFinite(c.baseScore) ? c.baseScore : 0));
+    const step = stepFor(q, tops);
+    // Levels with one base score: a grader's score cannot tell them apart.
+    const byTop = new Map();
+    tops.forEach((t, i) => byTop.set(formatScore(t), [...(byTop.get(formatScore(t)) || []), i]));
+    return {
+        step,
+        autoStep: stepFor({}, tops),
+        bands: levelBands(tops, step),
+        shared: [...byTop.entries()].filter(([, idx]) => idx.length > 1),
+    };
+}
+
+/**
+ * `scored` ({ reviews, labels }) and `savedForm` describe the form as saved and the reviews it
+ * already has (src/lib/rubricGuard.js). With reviews, whatever would move their scores is locked
+ * here, and the topic route refuses it too; renames are listed with the reviews they carry along.
+ */
+export default function SurveyEditor({ questions, onChange, onImport, scored, savedForm, formTitle = 'Bảng chấm' }) {
     const [confirmModal, setConfirmModal] = useState({ isOpen: false, message: '', onConfirm: null });
     // Prefix for the ids that tie labels to inputs (the editor can appear twice on one page).
     const uid = useId();
+    // A review stores each score under the question's or criterion's name: two with one name
+    // overwrite each other's score, so saving is refused until they differ.
+    const clashes = useMemo(() => new Set(scoreKeyClashes(questions)), [questions]);
+    const scales = useMemo(() => (questions || []).map((q) => (q?.type === 'matrix' ? matrixScale(q) : null)), [questions]);
+    const locked = (scored?.reviews || 0) > 0;
+    const lockedTitle = locked ? 'Đã có lượt chấm nên không đổi được' : undefined;
+    const guard = useMemo(() => (locked && savedForm
+        ? checkForm(formTitle, savedForm, { byName: false, items: scoredItems(questions) }, scored)
+        : { refused: [], renames: [] }), [locked, savedForm, questions, scored, formTitle]);
 
     const updateQuestion = (idx, updates) => {
         const newQs = [...questions];
@@ -192,6 +233,43 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
 
     return (
         <div className="space-y-4">
+            {locked && (
+                <div role="status" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                    <p className="flex gap-2">
+                        <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>
+                            Đã có <strong>{scored.reviews} lượt chấm</strong> theo bảng này. Để điểm đã chấm không bị lệch, chỉ sửa được tên tiêu chí, mô tả, nhãn mức và bước chấm lẻ.
+                            Không thêm, xoá tiêu chí hay đổi trọng số, điểm các mức.
+                        </span>
+                    </p>
+                    {guard.renames.length > 0 && (
+                        <div className="pl-6 text-xs">
+                            <p className="font-semibold">Khi lưu, các lượt chấm cũ được đổi theo tên mới (điểm giữ nguyên):</p>
+                            <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                {guard.renames.map((r) => (
+                                    <li key={r.from}>“{r.from}” → “{r.to}”: {r.reviews} lượt chấm</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                    {guard.refused.map((message) => (
+                        <p key={message} role="alert" className="pl-6 text-xs font-medium text-red-700">{message}</p>
+                    ))}
+                    {/* A row deleted before the reviews came in cannot be added back here (adding is locked). */}
+                    {guard.refused.length > 0 && (
+                        <p className="pl-6 text-xs">Sửa lại những mục trên, hoặc bấm “Hủy chỉnh sửa” để bỏ mọi thay đổi chưa lưu.</p>
+                    )}
+                </div>
+            )}
+            {clashes.size > 0 && (
+                <div role="alert" className="flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <p>
+                        Trùng tên: {[...clashes].map((name) => `“${name}”`).join(', ')}. Điểm được lưu theo tên tiêu chí nên các mục trùng tên sẽ ghi đè điểm của nhau.
+                        Hãy đặt tên khác nhau, ví dụ thêm “(báo cáo)” hoặc “(thuyết trình)”.
+                    </p>
+                </div>
+            )}
             {questions?.map((q, qIdx) => (
                 <div key={qIdx} className="ui-subtle group p-4">
                     {/* Header */}
@@ -204,7 +282,8 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                         id={`${uid}-q${qIdx}`}
                                         placeholder="Ví dụ: Đánh giá chất lượng thiết kế"
                                         value={q.question}
-                                        className="w-full font-medium"
+                                        aria-invalid={(q.type !== 'matrix' && clashes.has(q.question)) || undefined}
+                                        className={`w-full font-medium ${q.type !== 'matrix' && clashes.has(q.question) ? 'border-red-400 ring-1 ring-red-200' : ''}`}
                                         onChange={(e) => updateQuestion(qIdx, { question: e.target.value })}
                                     />
                                 </div>
@@ -216,6 +295,8 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                             <select
                                 aria-label={`Loại câu hỏi ${qIdx + 1}`}
                                 value={q.type || 'choice'}
+                                disabled={locked}
+                                title={lockedTitle}
                                 onChange={(e) => {
                                     const t = e.target.value;
                                     const update = { type: t };
@@ -237,7 +318,7 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                     }
                                     updateQuestion(qIdx, update);
                                 }}
-                                className="h-9 cursor-pointer rounded-md border border-input bg-white/75 px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                className="h-9 cursor-pointer rounded-md border border-input bg-white/75 px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
                             >
                                 <option value="choice">Trắc nghiệm</option>
                                 <option value="matrix">Ma trận tiêu chí</option>
@@ -253,7 +334,8 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                 size="icon"
                                 className="text-slate-400 hover:bg-red-50 hover:text-red-600"
                                 aria-label={`Xóa câu hỏi ${qIdx + 1}`}
-                                title="Xóa câu hỏi"
+                                title={locked && q.type !== 'section' ? lockedTitle : 'Xóa câu hỏi'}
+                                disabled={locked && q.type !== 'section'}
                                 onClick={() => removeQuestion(qIdx)}
                             >
                                 <X />
@@ -310,6 +392,8 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                             type="number"
                                             aria-label={`Điểm của lựa chọn ${oIdx + 1}`}
                                             value={opt.score}
+                                            disabled={locked}
+                                            title={lockedTitle}
                                             className="h-8 pr-10 text-sm"
                                             onChange={(e) => {
                                                 const newOpts = [...q.options];
@@ -325,7 +409,8 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                         size="icon"
                                         className="h-8 w-8 shrink-0 text-slate-400 hover:bg-red-50 hover:text-red-600"
                                         aria-label={`Xóa lựa chọn ${oIdx + 1}`}
-                                        title="Xóa lựa chọn"
+                                        title={lockedTitle || 'Xóa lựa chọn'}
+                                        disabled={locked}
                                         onClick={() => {
                                             const newOpts = q.options.filter((_, i) => i !== oIdx);
                                             updateQuestion(qIdx, { options: newOpts });
@@ -335,7 +420,7 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                     </Button>
                                 </div>
                             ))}
-                            <Button type="button" size="sm" variant="ghost" className="h-8 text-xs text-blue-700" onClick={() => {
+                            <Button type="button" size="sm" variant="ghost" className="h-8 text-xs text-blue-700" disabled={locked} title={lockedTitle} onClick={() => {
                                 const newOpts = [...(q.options || []), { label: '', score: 0 }];
                                 updateQuestion(qIdx, { options: newOpts });
                             }}>+ Thêm lựa chọn</Button>
@@ -350,6 +435,36 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                 <div className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-500">
                                     Công thức: <span className="font-mono text-slate-700">Điểm gốc × Trọng số = Điểm cuối</span>
                                 </div>
+                            </div>
+
+                            {/* Scoring inside a level: the notch size, and what it gives graders */}
+                            <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50/60 p-3">
+                                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                                    <Label htmlFor={`${uid}-q${qIdx}-step`} className="shrink-0 text-xs font-semibold text-slate-700">Chấm lẻ trong mức</Label>
+                                    <select
+                                        id={`${uid}-q${qIdx}-step`}
+                                        value={typeof q.scoreStep === 'number' ? String(q.scoreStep) : 'auto'}
+                                        onChange={(e) => updateQuestion(qIdx, { scoreStep: e.target.value === 'auto' ? undefined : Number(e.target.value) })}
+                                        className="h-8 w-full cursor-pointer rounded-md border border-input bg-white px-2 text-sm sm:w-56 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                    >
+                                        <option value="auto">Tự động (bước {formatScore(scales[qIdx].autoStep)} điểm)</option>
+                                        {STEP_CHOICES.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+                                        {typeof q.scoreStep === 'number' && !STEP_CHOICES.some((choice) => Number(choice.value) === q.scoreStep) && (
+                                            <option value={String(q.scoreStep)}>Bước {formatScore(q.scoreStep)} điểm</option>
+                                        )}
+                                    </select>
+                                </div>
+                                <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                                    {scales[qIdx].step > 0
+                                        ? 'Người chấm chọn mức, rồi có thể chỉnh lẻ trong khoảng chấm của mức đó (ghi dưới điểm gốc của từng cột). Mức thấp nhất chỉ có một điểm. Điểm tối đa không đổi.'
+                                        : 'Người chấm chỉ chọn mức, mỗi mức đúng một điểm như trước đây.'}
+                                </p>
+                                {scales[qIdx].shared.map(([top, idx]) => (
+                                    <p key={top} className="mt-1.5 flex items-start gap-1.5 text-xs font-medium text-amber-700">
+                                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                        Các mức {idx.map((i) => `“${q.columns[i]?.label || `Cột ${i + 1}`}”`).join(', ')} cùng điểm gốc {top}: người chấm không phân biệt được các mức này qua điểm.
+                                    </p>
+                                ))}
                             </div>
 
                             <table className="w-full min-w-[600px] border-collapse text-sm">
@@ -380,6 +495,8 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                                             type="number"
                                                             aria-label={`Điểm gốc của cột ${cIdx + 1}`}
                                                             value={col.baseScore}
+                                                            disabled={locked}
+                                                            title={lockedTitle}
                                                             onChange={e => {
                                                                 const val = Number(e.target.value);
                                                                 const newCols = [...q.columns];
@@ -394,6 +511,11 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                                             className="h-6 w-12 bg-white p-0 text-center text-[10px]"
                                                         />
                                                     </div>
+                                                    {scales[qIdx].bands[cIdx] && (
+                                                        <span className="text-center text-[10px] text-slate-500">
+                                                            Khoảng chấm: <span className="font-mono font-semibold text-slate-700">{rangeText(scales[qIdx].bands[cIdx].lo, scales[qIdx].bands[cIdx].hi)}</span>
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </th>
                                         ))}
@@ -407,12 +529,13 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                                     <Input
                                                         aria-label={`Tên tiêu chí ${rIdx + 1}`}
                                                         value={row.text}
+                                                        aria-invalid={clashes.has(row.text) || undefined}
                                                         onChange={e => {
                                                             const newRows = [...q.rows];
                                                             newRows[rIdx] = { ...row, text: e.target.value };
                                                             updateQuestion(qIdx, { rows: newRows });
                                                         }}
-                                                        className="h-9 text-sm font-bold"
+                                                        className={`h-9 text-sm font-bold ${clashes.has(row.text) ? 'border-red-400 ring-1 ring-red-200' : ''}`}
                                                         placeholder="Tên tiêu chí"
                                                     />
                                                     <div className="flex w-fit items-center gap-2 rounded-md bg-slate-100 p-1">
@@ -421,6 +544,8 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                                             type="number"
                                                             aria-label={`Trọng số của tiêu chí ${rIdx + 1}`}
                                                             value={row.weight ?? 1}
+                                                            disabled={locked}
+                                                            title={lockedTitle}
                                                             onChange={e => {
                                                                 const w = parseFloat(e.target.value) || 0;
                                                                 const newRows = [...q.rows];
@@ -435,7 +560,7 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                                             className="h-6 w-14 bg-white text-center text-xs"
                                                         />
                                                     </div>
-                                                    <Button type="button" variant="ghost" className="h-6 justify-start px-0 text-[11px] text-red-500 hover:bg-transparent hover:text-red-600" onClick={() => {
+                                                    <Button type="button" variant="ghost" className="h-6 justify-start px-0 text-[11px] text-red-500 hover:bg-transparent hover:text-red-600" disabled={locked} title={lockedTitle} onClick={() => {
                                                         const newRows = q.rows.filter((_, i) => i !== rIdx);
                                                         updateQuestion(qIdx, { rows: newRows });
                                                     }}>
@@ -460,7 +585,9 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                                         placeholder="Mô tả…"
                                                     />
                                                     <div className="mt-1 text-right font-mono text-[10px] text-slate-500">
-                                                        {cell.score} điểm
+                                                        {scales[qIdx].bands[cIdx]
+                                                            ? rangeText(scales[qIdx].bands[cIdx].lo * (row.weight ?? 1), typeof cell.score === 'number' ? cell.score : scales[qIdx].bands[cIdx].hi * (row.weight ?? 1))
+                                                            : cell.score} điểm
                                                     </div>
                                                 </td>
                                             ))}
@@ -473,6 +600,8 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                                 variant="outline"
                                 size="sm"
                                 className="mt-4 border-dashed text-xs text-slate-600 hover:border-blue-200 hover:text-blue-700"
+                                disabled={locked}
+                                title={lockedTitle}
                                 onClick={() => {
                                     const newRows = [...(q.rows || [])];
                                     const newCells = (q.columns || []).map(c => ({
@@ -496,11 +625,11 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                                 <div className="space-y-1.5">
                                     <Label htmlFor={`${uid}-q${qIdx}-min`} className="text-xs text-slate-500">Giá trị nhỏ nhất</Label>
-                                    <Input id={`${uid}-q${qIdx}-min`} type="number" value={q.scaleConfig?.min ?? 1} onChange={(e) => updateQuestion(qIdx, { scaleConfig: { ...q.scaleConfig, min: Number(e.target.value) } })} className="h-8 text-sm" />
+                                    <Input id={`${uid}-q${qIdx}-min`} type="number" disabled={locked} title={lockedTitle} value={q.scaleConfig?.min ?? 1} onChange={(e) => updateQuestion(qIdx, { scaleConfig: { ...q.scaleConfig, min: Number(e.target.value) } })} className="h-8 text-sm" />
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label htmlFor={`${uid}-q${qIdx}-max`} className="text-xs text-slate-500">Giá trị lớn nhất</Label>
-                                    <Input id={`${uid}-q${qIdx}-max`} type="number" value={q.scaleConfig?.max ?? 5} onChange={(e) => updateQuestion(qIdx, { scaleConfig: { ...q.scaleConfig, max: Number(e.target.value) } })} className="h-8 text-sm" />
+                                    <Input id={`${uid}-q${qIdx}-max`} type="number" disabled={locked} title={lockedTitle} value={q.scaleConfig?.max ?? 5} onChange={(e) => updateQuestion(qIdx, { scaleConfig: { ...q.scaleConfig, max: Number(e.target.value) } })} className="h-8 text-sm" />
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label htmlFor={`${uid}-q${qIdx}-min-label`} className="text-xs text-slate-500">Nhãn mức thấp</Label>
@@ -518,7 +647,7 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
                     {q.type === 'text' && (
                         <div className="space-y-1.5 rounded-lg border border-slate-200/70 bg-white/60 p-3">
                             <Label htmlFor={`${uid}-q${qIdx}-max-score`} className="text-xs text-slate-500">Điểm tối đa</Label>
-                            <Input id={`${uid}-q${qIdx}-max-score`} type="number" value={q.textConfig?.maxScore ?? 0} onChange={(e) => updateQuestion(qIdx, { textConfig: { ...q.textConfig, maxScore: Number(e.target.value) } })} className="h-8 w-32 text-sm" />
+                            <Input id={`${uid}-q${qIdx}-max-score`} type="number" disabled={locked} title={lockedTitle} value={q.textConfig?.maxScore ?? 0} onChange={(e) => updateQuestion(qIdx, { textConfig: { ...q.textConfig, maxScore: Number(e.target.value) } })} className="h-8 w-32 text-sm" />
                             <p className="pt-1 text-xs text-slate-500">
                                 <span className="font-semibold text-amber-700">Lưu ý:</span> Câu trả lời bằng văn bản cần chấm thủ công. Điểm mặc định là 0.
                             </p>
@@ -528,16 +657,16 @@ export default function SurveyEditor({ questions, onChange, onImport }) {
             ))}
 
             <div className="flex flex-col gap-2 pt-2 sm:flex-row">
-                <Button type="button" variant="outline" className="flex-1 border-dashed" onClick={addQuestion}>+ Thêm câu hỏi khảo sát</Button>
+                <Button type="button" variant="outline" className="flex-1 border-dashed" disabled={locked} title={lockedTitle} onClick={addQuestion}>+ Thêm câu hỏi khảo sát</Button>
                 <div className="flex flex-wrap gap-2">
                     {/* Standard CSV Import */}
-                    <div className="group relative">
+                    <div className={`group relative ${locked ? 'opacity-50' : ''}`}>
                         <div className="flex gap-1">
                             <Button type="button" variant="secondary" tabIndex={-1} aria-hidden="true" className="pointer-events-none group-focus-within:ring-2 group-focus-within:ring-ring">
                                 <Upload /> Nhập câu hỏi từ CSV
                             </Button>
                         </div>
-                        <Input type="file" accept=".csv" aria-label="Nhập câu hỏi từ tệp CSV" title="Nhập câu hỏi từ tệp CSV" className="absolute inset-0 cursor-pointer opacity-0" onChange={handleCSVImport} />
+                        <Input type="file" accept=".csv" aria-label="Nhập câu hỏi từ tệp CSV" title={lockedTitle || 'Nhập câu hỏi từ tệp CSV'} disabled={locked} className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-not-allowed" onChange={handleCSVImport} />
                     </div>
                 </div>
             </div>

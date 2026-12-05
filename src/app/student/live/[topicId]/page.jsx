@@ -10,6 +10,8 @@ import { useSession } from 'next-auth/react'
 import StudentTimer from '@/components/student/StudentTimer'
 import { getEmbedUrl, isEmbeddable } from '@/lib/utils'
 import { subscribeTopic, startHeartbeat } from '@/lib/realtime'
+import RubricMatrix from '@/components/live/RubricMatrix'
+import { rubricTable, surveyMaxScore, formatScore, scoreKeys } from '@/lib/rubricScoring'
 
 export default function StudentLivePage() {
     const { topicId } = useParams()
@@ -31,7 +33,7 @@ export default function StudentLivePage() {
     const [comment, setComment] = useState('')
     const [reviews, setReviews] = useState([]) // unused?
     const [feedbackType, setFeedbackType] = useState('comment')
-    const [showMobileScores, setShowMobileScores] = useState(false)
+    const [showMissing, setShowMissing] = useState(false) // after sending with rubric criteria unscored
 
     // Reviews State
     const [myReviews, setMyReviews] = useState([])
@@ -40,6 +42,8 @@ export default function StudentLivePage() {
     // Guest Identity State
     const [guestName, setGuestName] = useState('')
     const [guestId, setGuestId] = useState('')
+    const [nameMissing, setNameMissing] = useState(false) // a guest tried to send scores without a name
+    const guestNameRef = useRef(null)
 
     // Load/Create Guest Identity
     useEffect(() => {
@@ -58,6 +62,8 @@ export default function StudentLivePage() {
 
     // Refs to track previous project ID to reset state
     const prevProjectIdRef = useRef(null)
+    // Re-reads the live state at once (the form, when the server says it has changed)
+    const pollRef = useRef(null)
 
     // Fetch My Reviews
     const fetchMyReviews = useCallback(async () => {
@@ -100,6 +106,7 @@ export default function StudentLivePage() {
                     const pid = data.currentProject?._id;
                     if (pid && pid !== prevProjectIdRef.current) {
                         setScores({});
+                        setShowMissing(false);
                         setComment('');
                         setActiveResource(null); // Reset viewer
                         prevProjectIdRef.current = pid;
@@ -116,6 +123,7 @@ export default function StudentLivePage() {
         };
 
         poll(); // Initial
+        pollRef.current = poll;
 
         // Realtime is the primary trigger: re-fetch the instant the teacher moves on.
         const unsubscribe = subscribeTopic(topicId, {
@@ -175,20 +183,51 @@ export default function StudentLivePage() {
         return res;
     }, [config?.surveyQuestions]);
 
+    // Rubric criteria on this form: every one needs a score before sending (a missing one
+    // counts as zero in the export). The total is out of 10, as the teacher sees it.
+    // Only survey grading shows them; a topic on the old criteria form may still carry survey questions.
+    const rubricKeys = useMemo(() => (config?.gradingType !== 'survey' ? [] : groupedQuestions
+        .filter(item => item.type === 'rubric-group' || item.type === 'matrix')
+        .flatMap(item => rubricTable(item).rows.map(row => row.key))), [groupedQuestions, config?.gradingType]);
+    const rubricLeft = rubricKeys.filter(key => typeof scores[key] !== 'number').length;
+    const maxScore = useMemo(() => surveyMaxScore(config?.surveyQuestions), [config?.surveyQuestions]);
+    // Names this form stores answers under. If the teacher renames or removes one while the page
+    // is open, an answer under the old name stays in `scores`: it is neither counted nor sent.
+    const formNames = useMemo(() => new Set(config?.gradingType === 'survey'
+        ? scoreKeys(config?.surveyQuestions)
+        : (config?.gradingRubric || []).map(c => c.label)), [config?.gradingType, config?.surveyQuestions, config?.gradingRubric]);
+    const scoreSum = Object.entries(scores).reduce((sum, [key, v]) => sum + (formNames.has(key) && typeof v === 'number' ? v : 0), 0);
+    const scoreOutOf10 = maxScore > 0 ? formatScore((scoreSum / maxScore) * 10) : formatScore(0);
+    const missingNow = showMissing && rubricLeft > 0;
+    const nameNeeded = nameMissing && status === 'unauthenticated' && !guestName.trim();
+
     const submitScores = async (e) => {
         e.preventDefault();
         if (!liveState?.currentProject?._id) return;
 
-        // Guest Validation
+        if (rubricKeys.some(key => typeof scores[key] !== 'number')) {
+            setShowMissing(true);
+            // The first unscored criterion that is on screen (phones and wide screens render different copies).
+            setTimeout(() => {
+                const first = [...document.querySelectorAll('[data-unscored="true"]')].find(el => el.offsetParent !== null);
+                first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 50);
+            return;
+        }
+        setShowMissing(false);
+
+        // Guests sign with a name. The send button on phones is far from the field, so point at it.
         if (status === 'unauthenticated' && !guestName.trim()) {
-            alert('Please enter your name before submitting.');
+            setNameMissing(true);
+            guestNameRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            guestNameRef.current?.focus({ preventScroll: true });
             return;
         }
 
         setSubmittingScores(true);
         try {
             // Transform scores object to array, handling text values
-            const scoresArray = Object.entries(scores).map(([label, value]) => {
+            const scoresArray = Object.entries(scores).filter(([label]) => formNames.has(label)).map(([label, value]) => {
                 const isText = typeof value === 'string';
                 return {
                     label,
@@ -213,7 +252,10 @@ export default function StudentLivePage() {
                 setScoreSuccess(true);
                 setTimeout(() => setScoreSuccess(false), 2000);
             } else {
-                alert('Failed to save scores.');
+                const data = await res.json().catch(() => ({}));
+                // The teacher has just changed the form: load it now, so the grader sees what changed.
+                if (res.status === 409) pollRef.current?.();
+                alert(data.error || 'Failed to save scores.');
             }
         } catch (err) {
             console.error(err);
@@ -461,13 +503,10 @@ export default function StudentLivePage() {
                     <div className="lg:col-span-7 xl:col-span-8 space-y-8">
 
                         {/* 1. GRADING FORM */}
-                        <form onSubmit={submitScores} className="space-y-6">
+                        <form id="grading-form" onSubmit={submitScores} className="space-y-6">
                             <div className="flex items-center gap-2 mb-2 lg:hidden">
                                 <div className="h-px bg-slate-200 flex-1"></div>
                                 <span className="text-xs uppercase font-bold text-slate-400">Grading Form</span>
-                                <button type="button" onClick={() => setShowMobileScores(!showMobileScores)} className={`text-[10px] font-bold px-2 py-0.5 rounded border transition-colors ${showMobileScores ? 'bg-blue-50 text-blue-600 border-blue-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-                                    {showMobileScores ? 'Hide Points' : 'Show Points'}
-                                </button>
                                 <div className="h-px bg-slate-200 flex-1"></div>
                             </div>
 
@@ -476,140 +515,18 @@ export default function StudentLivePage() {
                                 {config?.gradingType === 'survey' ? (
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         {groupedQuestions.map((item, idx) => {
-                                            // -------------------------
-                                            // RUBRIC GROUP (MATRIX)
-                                            // -------------------------
-                                            // -------------------------
-                                            // RUBRIC GROUP (MATRIX)
-                                            // -------------------------
+                                            // Rubric (matrix, or a run of old-style rubric rows)
                                             if (item.type === 'rubric-group' || item.type === 'matrix') {
-                                                const isNativeMatrix = item.type === 'matrix';
-                                                const headers = isNativeMatrix ? (item.columns || []) : (item.questions[0]?.options || []);
-                                                const rows = isNativeMatrix ? (item.rows || []) : (item.questions || []);
-
                                                 return (
-                                                    <div key={idx} className="md:col-span-2 glass-card overflow-hidden border border-white/60 shadow-sm animate-in slide-in-from-bottom-2 duration-500" style={{ animationDelay: `${idx * 50}ms` }}>
-                                                        {isNativeMatrix && item.question && (
-                                                            <div className="px-6 py-4 border-b border-slate-200/60 bg-white/50">
-                                                                <h3 className="font-bold text-lg text-slate-800">{item.question}</h3>
-                                                            </div>
-                                                        )}
-
-                                                        {/* A. DESKTOP VIEW (Table) */}
-                                                        <div className="hidden md:block overflow-x-auto">
-                                                            <table className="w-full text-sm text-left">
-                                                                <thead className="text-xs text-slate-500 uppercase bg-slate-50/80 border-b border-slate-200">
-                                                                    <tr>
-                                                                        <th className="px-4 py-3 font-bold w-1/4 min-w-[150px] bg-slate-50/80 sticky left-0 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">Criteria</th>
-                                                                        {headers.map((h, i) => (
-                                                                            <th key={i} className="px-4 py-3 font-bold text-center min-w-[180px] align-top bg-slate-50/80">
-                                                                                <div className="flex flex-col gap-0.5 items-center">
-                                                                                    {(h.label || h.columnLabel) && <span className="text-xs md:text-sm font-extrabold text-slate-800 uppercase tracking-tight">{h.label || h.columnLabel}</span>}
-                                                                                    <span className="text-[10px] text-slate-500 font-mono">({h.score ?? h.baseScore} pts)</span>
-                                                                                </div>
-                                                                            </th>
-                                                                        ))}
-                                                                    </tr>
-                                                                </thead>
-                                                                <tbody className="divide-y divide-slate-100">
-                                                                    {rows.map((q, qIdx) => {
-                                                                        const questionText = isNativeMatrix ? q.text : q.question;
-                                                                        const options = isNativeMatrix ? q.cells : q.options;
-
-                                                                        return (
-                                                                            <tr key={qIdx} className={`hover:bg-slate-50/50 transition-colors ${qIdx % 2 === 0 ? 'bg-white/40' : 'bg-transparent'}`}>
-                                                                                <td className="px-4 py-4 font-bold text-slate-700 align-top sticky left-0 bg-white/95 backdrop-blur-sm shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)] z-10">
-                                                                                    {questionText}
-                                                                                </td>
-                                                                                {options?.map((opt, oIdx) => {
-                                                                                    const isSelected = scores[questionText] === opt.score;
-                                                                                    return (
-                                                                                        <td key={oIdx} className="p-2 align-top h-full">
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                onClick={() => setScores({ ...scores, [questionText]: opt.score })}
-                                                                                                className={`w-full h-full p-4 rounded-lg text-left transition-all duration-200 border leading-relaxed min-h-[120px] flex flex-col justify-start ${isSelected
-                                                                                                    ? 'bg-blue-600 text-white border-blue-600 shadow-md ring-2 ring-blue-200'
-                                                                                                    : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50/30'}`}
-                                                                                            >
-                                                                                                <div
-                                                                                                    className={`text-xs md:text-sm prose prose-sm max-w-none ${isSelected ? 'prose-invert text-white' : 'text-slate-600'}`}
-                                                                                                    dangerouslySetInnerHTML={{ __html: opt.label }}
-                                                                                                    style={{ margin: 0 }}
-                                                                                                />
-                                                                                            </button>
-                                                                                        </td>
-                                                                                    );
-                                                                                })}
-                                                                            </tr>
-                                                                        )
-                                                                    })}
-                                                                </tbody>
-                                                            </table>
-                                                        </div>
-
-                                                        {/* B. MOBILE VIEW (Card Stack) */}
-                                                        <div className="md:hidden space-y-4 p-4 bg-slate-50/50">
-                                                            {rows.map((q, qIdx) => {
-                                                                const questionText = isNativeMatrix ? q.text : q.question;
-                                                                const options = isNativeMatrix ? q.cells : q.options;
-
-                                                                return (
-                                                                    <div key={qIdx} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                                                                        {/* Criteria Header */}
-                                                                        <div className="bg-slate-50 px-4 py-3 border-b border-slate-100 flex justify-between items-center sticky top-0 z-10 backdrop-blur-sm bg-slate-50/90">
-                                                                            <span className="font-bold text-sm text-slate-800 leading-tight pr-2">{questionText}</span>
-                                                                            {scores[questionText] !== undefined && (
-                                                                                <span className="shrink-0 text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100 whitespace-nowrap">
-                                                                                    {scores[questionText]} pts
-                                                                                </span>
-                                                                            )}
-                                                                        </div>
-
-                                                                        {/* Options/Cells */}
-                                                                        <div className="divide-y divide-slate-50">
-                                                                            {options?.map((opt, oIdx) => {
-                                                                                const isSelected = scores[questionText] === opt.score;
-                                                                                // Fallback for column header
-                                                                                const colHeader = headers[oIdx]?.label || headers[oIdx]?.columnLabel || `Option ${oIdx + 1}`;
-
-                                                                                return (
-                                                                                    <button
-                                                                                        key={oIdx}
-                                                                                        type="button"
-                                                                                        onClick={() => setScores({ ...scores, [questionText]: opt.score })}
-                                                                                        className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors active:bg-slate-100 ${isSelected ? 'bg-blue-50/60' : 'bg-transparent hover:bg-slate-50'}`}
-                                                                                    >
-                                                                                        {/* Custom Radio Circle */}
-                                                                                        <div className={`mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${isSelected ? 'border-blue-500 bg-blue-500' : 'border-slate-300 bg-white'}`}>
-                                                                                            {isSelected && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
-                                                                                        </div>
-
-                                                                                        <div className="flex-1 min-w-0">
-                                                                                            {showMobileScores && (
-                                                                                                <div className="flex justify-between items-baseline mb-1">
-                                                                                                    <span className={`text-[10px] uppercase font-bold tracking-wider truncate mr-2 ${isSelected ? 'text-blue-700' : 'text-slate-500'}`}>
-                                                                                                        {colHeader}
-                                                                                                    </span>
-                                                                                                    <span className="text-[10px] font-mono font-bold text-slate-400">
-                                                                                                        {opt.score} pts
-                                                                                                    </span>
-                                                                                                </div>
-                                                                                            )}
-                                                                                            <div
-                                                                                                className={`text-sm prose prose-sm max-w-none leading-relaxed ${isSelected ? 'text-slate-800' : 'text-slate-600'}`}
-                                                                                                dangerouslySetInnerHTML={{ __html: opt.label }}
-                                                                                            />
-                                                                                        </div>
-                                                                                    </button>
-                                                                                );
-                                                                            })}
-                                                                        </div>
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </div>
+                                                    <RubricMatrix
+                                                        key={`${currentProject._id}-${idx}`}
+                                                        item={item}
+                                                        scores={scores}
+                                                        onScore={(key, value) => setScores(prev => ({ ...prev, [key]: value }))}
+                                                        showMissing={showMissing}
+                                                        className="md:col-span-2"
+                                                        style={{ animationDelay: `${idx * 50}ms` }}
+                                                    />
                                                 );
                                             }
 
@@ -745,23 +662,33 @@ export default function StudentLivePage() {
 
                             {/* Score Submit Button */}
                             <div className="pt-4 border-t border-slate-200">
+                                {rubricKeys.length > 0 && (
+                                    <div className={`mb-4 flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm ${missingNow ? 'bg-red-50 text-red-700' : 'bg-slate-100/80 text-slate-600'}`}>
+                                        <span>{missingNow ? `Score every rubric criterion first (${rubricLeft} left).` : `Rubric: ${rubricKeys.length - rubricLeft} of ${rubricKeys.length} criteria scored`}</span>
+                                        <span className="shrink-0 font-mono font-bold text-slate-800">{scoreOutOf10} / 10</span>
+                                    </div>
+                                )}
                                 <div className="mb-4">
                                     {status === 'authenticated' ? (
                                         <div className="text-xs text-center text-slate-500 font-medium">
                                             Submitting as <span className="font-bold text-blue-600">{session?.user?.name}</span>
                                         </div>
                                     ) : (
-                                        <div className="bg-amber-50 p-3 rounded-lg border border-amber-200">
-                                            <Label className="text-xs font-bold text-amber-800 uppercase mb-1 block">Your Name (Required)</Label>
+                                        <div className={`p-3 rounded-lg border ${nameNeeded ? 'bg-red-50 border-red-300 ring-2 ring-red-100' : 'bg-amber-50 border-amber-200'}`}>
+                                            <Label htmlFor="guest-name" className={`text-xs font-bold uppercase mb-1 block ${nameNeeded ? 'text-red-700' : 'text-amber-800'}`}>Your Name (Required)</Label>
                                             <Input
+                                                id="guest-name"
+                                                ref={guestNameRef}
                                                 placeholder="Enter your name..."
                                                 value={guestName}
                                                 onChange={(e) => {
                                                     setGuestName(e.target.value);
                                                     localStorage.setItem('presentation_guest_name', e.target.value);
                                                 }}
+                                                aria-invalid={nameNeeded || undefined}
                                                 className="bg-white border-amber-300 focus:ring-amber-500/20 text-amber-900 placeholder:text-amber-400/70"
                                             />
+                                            {nameNeeded && <p className="mt-1.5 text-xs font-semibold text-red-600">Enter your name before submitting.</p>}
                                         </div>
                                     )}
                                 </div>
@@ -776,6 +703,23 @@ export default function StudentLivePage() {
                                 </Button>
                             </div>
                         </form>
+
+                        {/* Phones: progress, total and sending stay in reach while scrolling the rubric */}
+                        {rubricKeys.length > 0 && (
+                            <div className="md:hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-2.5 backdrop-blur-md">
+                                <div className="flex items-center gap-3">
+                                    <div className="min-w-0 flex-1">
+                                        <div className={`text-xs ${missingNow || nameNeeded ? 'font-semibold text-red-600' : 'text-slate-500'}`}>
+                                            {missingNow ? `${rubricLeft} not scored yet` : nameNeeded ? 'Enter your name to submit' : `Scored ${rubricKeys.length - rubricLeft} of ${rubricKeys.length}`}
+                                        </div>
+                                        <div className="font-mono text-lg font-bold leading-tight text-slate-900">{scoreOutOf10} / 10</div>
+                                    </div>
+                                    <Button type="submit" form="grading-form" disabled={submittingScores} className="h-11 shrink-0 rounded-xl px-5 font-bold">
+                                        {submittingScores ? 'Saving…' : (scoreSuccess ? 'Saved' : 'Submit scores')}
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
 
 
                         {/* 2. COMMENT / QUESTION SECTION */}

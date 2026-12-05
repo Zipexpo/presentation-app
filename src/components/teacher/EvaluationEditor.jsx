@@ -3,11 +3,18 @@ import SurveyEditor from '@/components/teacher/SurveyEditor';
 import { useState } from 'react';
 import FeedbackModal from '@/components/ui/FeedbackModal';
 
+/**
+ * A scoring form with its presets. `scored`, `savedForm` and `formTitle` go to SurveyEditor:
+ * once the form has reviews, a preset (which replaces every question) cannot be applied either.
+ */
 export default function EvaluationEditor({
     title = "Phương thức chấm điểm",
     questions = [],
     onChange,
-    className = ""
+    className = "",
+    scored,
+    savedForm,
+    formTitle,
 }) {
     const [feedback, setFeedback] = useState({ isOpen: false, type: 'info', title: '', message: '' });
 
@@ -26,6 +33,7 @@ export default function EvaluationEditor({
                 <PresetManager
                     type="survey"
                     currentConfig={questions}
+                    loadDisabled={(scored?.reviews || 0) > 0}
                     onSave={() => setFeedback({ isOpen: true, type: 'success', title: 'Đã lưu', message: 'Đã lưu mẫu tiêu chí.' })}
                     onLoad={(data) => {
                         onChange(data);
@@ -37,6 +45,9 @@ export default function EvaluationEditor({
             <SurveyEditor
                 questions={questions}
                 onChange={onChange}
+                scored={scored}
+                savedForm={savedForm}
+                formTitle={formTitle}
             />
         </div>
     );
