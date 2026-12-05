@@ -1,13 +1,14 @@
 'use client'
 
 import { useState } from 'react'
+import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 const ROLE_OPTIONS = [
-  { value: 'student', label: 'Student' },
-  { value: 'teacher', label: 'Teacher' },
+  { value: 'student', label: 'Sinh viên' },
+  { value: 'teacher', label: 'Giảng viên' },
 ]
 
 export function AddDomainForm({ onSubmit }) {
@@ -27,7 +28,7 @@ export function AddDomainForm({ onSubmit }) {
       setRole('teacher')
       setRequiresVerification(false)
     } catch (err) {
-      setError(err.message || 'Failed to add domain')
+      setError(err.message || 'Không thêm được tên miền. Vui lòng thử lại.')
     } finally {
       setLoading(false)
     }
@@ -35,8 +36,8 @@ export function AddDomainForm({ onSubmit }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
-        <Label htmlFor="domain">Domain</Label>
+      <div className="space-y-1.5">
+        <Label htmlFor="domain">Tên miền</Label>
         <Input
           id="domain"
           value={domain}
@@ -45,13 +46,13 @@ export function AddDomainForm({ onSubmit }) {
           required
         />
       </div>
-      <div>
-        <Label htmlFor="role">Role</Label>
+      <div className="space-y-1.5">
+        <Label htmlFor="role">Vai trò</Label>
         <select
           id="role"
           value={role}
           onChange={(e) => setRole(e.target.value)}
-          className="mt-1 block w-full border rounded-md px-2 py-1 text-sm"
+          className="h-9 w-full rounded-md border border-input bg-white/75 px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           {ROLE_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -60,26 +61,27 @@ export function AddDomainForm({ onSubmit }) {
           ))}
         </select>
       </div>
-      <div className="flex items-center space-x-2">
+      <div className="flex items-start gap-2">
         <input
           id="requiresVerification"
           type="checkbox"
           checked={requiresVerification}
           onChange={(e) => setRequiresVerification(e.target.checked)}
-          className="h-4 w-4"
+          className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
         />
-        <Label htmlFor="requiresVerification">
-          Require email verification for this domain
+        <Label htmlFor="requiresVerification" className="font-normal leading-snug text-slate-700">
+          Yêu cầu xác nhận email cho tên miền này
         </Label>
       </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && (
+        <p className="rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700">{error}</p>
+      )}
 
       <Button type="submit" disabled={loading}>
-        {loading ? 'Adding...' : 'Add Domain'}
+        <Plus />
+        {loading ? 'Đang thêm…' : 'Thêm tên miền'}
       </Button>
     </form>
   )
 }
-
-

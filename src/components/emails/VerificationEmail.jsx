@@ -6,7 +6,7 @@ import { Html, Head, Preview, Body, Container, Text, Link, Section } from '@reac
  */
 export default function VerificationEmail({ name, email, url, via }) {
   return (
-    <Html>
+    <Html lang="vi">
       <Head />
       <Preview>Xác nhận email để kích hoạt tài khoản</Preview>
       <Body style={main}>

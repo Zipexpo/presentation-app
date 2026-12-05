@@ -1,32 +1,35 @@
 'use client';
+import { LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export function LiveFeedbackInterface({ session, studentInfo, onLeave }) {
     return (
-        <div className="max-w-xl mx-auto space-y-6">
-            <div className="flex justify-between items-center bg-white p-4 rounded-lg shadow-sm">
-                <div>
-                    <h2 className="font-bold">{session.name}</h2>
-                    <p className="text-xs text-gray-500">Joined as {studentInfo.name}</p>
+        <div className="max-w-xl space-y-6">
+            <div className="ui-panel flex flex-wrap items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                    <h2 className="font-semibold text-slate-900">{session.name}</h2>
+                    <p className="text-xs text-slate-500">Tham gia với tên {studentInfo.name}</p>
                 </div>
-                <Button variant="ghost" size="sm" onClick={onLeave}>Leave</Button>
+                <Button variant="ghost" size="sm" onClick={onLeave}>
+                    <LogOut /> Rời phiên
+                </Button>
             </div>
 
-            <div className="bg-white p-6 rounded-xl shadow-lg text-center space-y-4">
-                <h3 className="text-lg font-medium">Waiting for presentation to start...</h3>
-                <p className="text-gray-500 text-sm">Use this interface to provide live feedback during the presentation.</p>
+            <div className="ui-panel space-y-4 p-6 text-center">
+                <h3 className="text-lg font-semibold text-slate-900">Đang chờ buổi thuyết trình bắt đầu…</h3>
+                <p className="text-sm text-slate-500">Dùng màn hình này để gửi nhận xét trực tiếp trong buổi thuyết trình.</p>
                 <div className="grid grid-cols-3 gap-2">
-                    <Button variant="outline" className="h-20 flex flex-col gap-1">
-                        <span>👍</span>
-                        <span className="text-xs">Like</span>
+                    <Button variant="outline" className="h-20 flex-col gap-1">
+                        <span aria-hidden="true">👍</span>
+                        <span className="text-xs">Thích</span>
                     </Button>
-                    <Button variant="outline" className="h-20 flex flex-col gap-1">
-                        <span>🤔</span>
-                        <span className="text-xs">Confused</span>
+                    <Button variant="outline" className="h-20 flex-col gap-1">
+                        <span aria-hidden="true">🤔</span>
+                        <span className="text-xs">Chưa hiểu</span>
                     </Button>
-                    <Button variant="outline" className="h-20 flex flex-col gap-1">
-                        <span>🔥</span>
-                        <span className="text-xs">Great!</span>
+                    <Button variant="outline" className="h-20 flex-col gap-1">
+                        <span aria-hidden="true">🔥</span>
+                        <span className="text-xs">Tuyệt vời</span>
                     </Button>
                 </div>
             </div>

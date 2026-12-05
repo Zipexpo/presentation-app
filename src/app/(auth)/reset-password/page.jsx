@@ -3,11 +3,12 @@
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Loader2 } from 'lucide-react';
+import { Loader2, LockKeyhole } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { AuthCard } from '@/components/app/AuthCard';
+import { LoadingState } from '@/components/app/LoadingState';
 
 function ResetForm() {
   const router = useRouter();
@@ -40,43 +41,36 @@ function ResetForm() {
   }
 
   return (
-    <div className="w-full max-w-md space-y-6">
-      <div className="text-center">
-        <h2 className="mt-6 text-3xl font-bold tracking-tight text-gray-900">Đặt mật khẩu mới</h2>
-      </div>
+    <AuthCard icon={LockKeyhole} title="Đặt mật khẩu mới" description="Chọn mật khẩu mới cho tài khoản của bạn.">
       {error && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            {error} <Link href="/forgot-password" className="font-semibold underline">Gửi liên kết mới</Link>
-          </AlertDescription>
-        </Alert>
+        <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700">
+          {error} <Link href="/forgot-password" className="font-semibold underline">Gửi liên kết mới</Link>
+        </div>
       )}
       <form onSubmit={submit} className="space-y-4">
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="password">Mật khẩu mới</Label>
           <Input id="password" type="password" autoComplete="new-password" value={password} minLength={8}
-            onChange={(e) => setPassword(e.target.value)} className="mt-1" placeholder="Ít nhất 8 ký tự" />
+            onChange={(e) => setPassword(e.target.value)} placeholder="Ít nhất 8 ký tự" />
         </div>
-        <div>
+        <div className="space-y-1.5">
           <Label htmlFor="confirm">Nhập lại mật khẩu</Label>
           <Input id="confirm" type="password" autoComplete="new-password" value={confirm}
-            onChange={(e) => setConfirm(e.target.value)} className="mt-1" />
-          {confirm && password !== confirm && <p className="mt-1 text-sm text-red-500">Hai mật khẩu chưa khớp.</p>}
+            onChange={(e) => setConfirm(e.target.value)} aria-invalid={(confirm && password !== confirm) || undefined} />
+          {confirm && password !== confirm && <p className="text-xs font-medium text-red-600">Hai mật khẩu chưa khớp.</p>}
         </div>
         <Button type="submit" className="w-full" disabled={loading || !ready}>
-          {loading ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Đang lưu…</>) : 'Lưu mật khẩu'}
+          {loading ? (<><Loader2 className="animate-spin" />Đang lưu…</>) : 'Lưu mật khẩu'}
         </Button>
       </form>
-    </div>
+    </AuthCard>
   );
 }
 
 export default function ResetPasswordPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <Suspense fallback={<Loader2 className="h-8 w-8 animate-spin text-indigo-600" />}>
-        <ResetForm />
-      </Suspense>
-    </div>
+    <Suspense fallback={<LoadingState fullPage />}>
+      <ResetForm />
+    </Suspense>
   );
 }

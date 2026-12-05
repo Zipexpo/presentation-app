@@ -1,20 +1,77 @@
 'use client';
-import { Video, Presentation, Link as LinkIcon, Palette, FileText, MonitorPlay, ExternalLink, Image as ImageIcon } from 'lucide-react';
+import { Video, Presentation, Link as LinkIcon, Palette, FileText, MonitorPlay, ExternalLink, Image as ImageIcon, BadgeCheck, Check, CheckCircle2, Code2, FileSpreadsheet, FolderOpen, Loader2, Paperclip, Plus, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useSession } from 'next-auth/react';
 import FeedbackModal from '@/components/ui/FeedbackModal';
-import { getEmbedUrl, getLinkType, getGoogleDriveDirectLink, isEmbeddable } from '@/lib/utils';
+import { cn, getEmbedUrl, getLinkType, getGoogleDriveDirectLink, isEmbeddable } from '@/lib/utils';
 
 const PDFPreview = dynamic(() => import('./PDFPreview'), { ssr: false });
+const PDF_LABELS = {
+    openOriginal: 'Mở tệp gốc',
+    loadFailed: 'Không tải được PDF',
+    openDirect: 'Mở liên kết trực tiếp',
+    pageOf: (total) => `Trang 1/${total}`,
+};
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogTrigger, DialogTitle, DialogDescription, DialogHeader } from '@/components/ui/dialog';
-import LinkBadge from '@/components/ui/LinkBadge';
+import { EmptyState } from '@/components/app/EmptyState';
 import MemberSearchDialog from './MemberSearchDialog';
+import { showLabel } from '@/lib/submissionLabels';
+
+
+// How a required resource's type (compared in code) is shown next to its label.
+const RESOURCE_TYPE_LABEL = {
+    pdf: 'PDF',
+    doc: 'tài liệu',
+    image: 'hình ảnh',
+    video: 'video',
+    presentation: 'slide',
+};
+
+function SectionTitle({ icon: Icon, children }) {
+    return (
+        <h2 className="flex items-center gap-2.5 text-base font-semibold text-slate-900">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 ring-1 ring-blue-100">
+                <Icon className="h-4 w-4" />
+            </span>
+            {children}
+        </h2>
+    );
+}
+
+function RequiredMark() {
+    return <span className="ml-0.5 text-red-500" aria-hidden="true">*</span>;
+}
+
+// The kind of link getLinkType() detects, shown in Vietnamese. The shared LinkBadge (kept as is for
+// the presenter screen) prints the raw English type, so this form uses its own small badge.
+const LINK_TYPES = new Map([
+    ['image', { label: 'Hình ảnh', icon: ImageIcon }],
+    ['video', { label: 'Video', icon: Video }],
+    ['presentation', { label: 'Slide', icon: Presentation }],
+    ['document', { label: 'Tài liệu', icon: FileText }],
+    ['spreadsheet', { label: 'Bảng tính', icon: FileSpreadsheet }],
+    ['pdf', { label: 'PDF', icon: FileText }],
+    ['storage', { label: 'Lưu trữ', icon: FolderOpen }],
+    ['code', { label: 'Mã nguồn', icon: Code2 }],
+    ['link', { label: 'Liên kết', icon: LinkIcon }],
+]);
+
+function LinkTypeBadge({ type }) {
+    const known = LINK_TYPES.get(type);
+    const Icon = known?.icon ?? LinkIcon;
+    return (
+        <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-white/70 px-2 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200">
+            <Icon className="h-3 w-3" aria-hidden="true" />
+            {known?.label ?? type}
+        </span>
+    );
+}
 
 export default function TopicSubmissionForm({ topicId, topicConfig, existingSubmission }) {
     const { data: session } = useSession();
@@ -83,25 +140,30 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
             return;
         }
 
-        const type = getLinkType(url);
-        if (type !== 'YouTube' && type !== 'Vimeo') return;
+        // Only YouTube and Vimeo answer oEmbed. getLinkType() calls every video link 'video', so the
+        // old check for 'YouTube' / 'Vimeo' never matched and the title never showed.
+        if (!/(?:youtube\.com|youtu\.be|vimeo\.com)/i.test(url)) {
+            setVideoTitle('');
+            return;
+        }
 
+        // An answer for a link the student has since changed must not label the new one.
+        let cancelled = false;
         const timer = setTimeout(async () => {
             try {
                 const res = await fetch(`/api/utils/oembed?url=${encodeURIComponent(url)}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    setVideoTitle(data.title);
-                } else {
-                    setVideoTitle('');
-                }
+                const data = res.ok ? await res.json() : null;
+                if (!cancelled) setVideoTitle(data?.title || '');
             } catch (err) {
                 console.error('Failed to fetch video title', err);
-                setVideoTitle('');
+                if (!cancelled) setVideoTitle('');
             }
         }, 500); // 500ms debounce
 
-        return () => clearTimeout(timer);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
     }, [form.videoLink]);
 
     const handleChange = (e) => {
@@ -174,7 +236,7 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
         const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
 
         if (!cloudName || !uploadPreset) {
-            alert('Cloudinary configuration missing. Please check .env file.');
+            alert('Thiếu cấu hình Cloudinary. Vui lòng kiểm tra tệp .env.');
             return;
         }
 
@@ -197,14 +259,14 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
             if (!res.ok) {
                 const err = await res.json();
                 console.error('Cloudinary error:', err);
-                throw new Error(err.error?.message || 'Image upload failed');
+                throw new Error(err.error?.message || 'đã có lỗi xảy ra');
             }
 
             const data = await res.json();
             setForm(prev => ({ ...prev, thumbnailUrl: data.secure_url }));
         } catch (err) {
             console.error(err);
-            alert(`Upload failed: ${err.message}`);
+            alert(`Không tải được ảnh lên: ${err.message}`);
         } finally {
             setUploadingImage(false);
             e.target.value = '';
@@ -233,8 +295,8 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
             setFeedback({
                 isOpen: true,
                 type: 'error',
-                title: 'Missing Requirements',
-                message: `Please provide links for the following required resources: ${missingResources.join(', ')}`
+                title: 'Thiếu tài liệu bắt buộc',
+                message: `Vui lòng nhập liên kết cho các tài liệu bắt buộc sau: ${missingResources.join(', ')}`
             });
             setSubmitting(false);
             return;
@@ -265,7 +327,7 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
             });
 
             const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Failed to submit');
+            if (!res.ok) throw new Error(data.error || 'Không nộp được bài. Vui lòng thử lại.');
 
             // Process pending image deletions on success
             if (pendingDeletions.length > 0) {
@@ -279,8 +341,8 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
             setFeedback({
                 isOpen: true,
                 type: 'error',
-                title: 'Submission Failed',
-                message: err.message || 'An unexpected error occurred.'
+                title: 'Nộp bài không thành công',
+                message: err.message || 'Đã có lỗi xảy ra. Vui lòng thử lại.'
             });
         } finally {
             setSubmitting(false);
@@ -289,13 +351,16 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
 
     if (success) {
         return (
-            <div className="bg-green-50 border border-green-200 text-green-700 p-6 rounded-lg text-center">
-                <h3 className="text-xl font-bold mb-2">
-                    {existingSubmission ? 'Updated Successfully!' : 'Submission Successful!'}
-                </h3>
-                <p>Your project has been saved.</p>
-                <Button onClick={() => setSuccess(false)} variant="outline" className="mt-4">
-                    Continue Editing
+            <div className="ui-panel max-w-3xl px-6 py-10 text-center">
+                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200">
+                    <CheckCircle2 className="h-6 w-6" />
+                </div>
+                <h2 className="text-xl font-semibold text-slate-900">
+                    {existingSubmission ? 'Cập nhật thành công' : 'Nộp bài thành công'}
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">Dự án của bạn đã được lưu.</p>
+                <Button onClick={() => setSuccess(false)} variant="outline" className="mt-5">
+                    Tiếp tục chỉnh sửa
                 </Button>
             </div>
         );
@@ -314,8 +379,8 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
             setFeedback({
                 isOpen: true,
                 type: 'error',
-                title: 'Duplicate Member',
-                message: 'This student is already added to your team list.'
+                title: 'Thành viên bị trùng',
+                message: 'Sinh viên này đã có trong danh sách nhóm.'
             });
             return;
         }
@@ -323,7 +388,7 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
     };
 
     return (
-        <form onSubmit={handleSubmit} className="max-w-2xl mx-auto bg-white rounded-xl shadow-xl overflow-hidden border border-gray-100 my-8">
+        <form onSubmit={handleSubmit} className="ui-panel max-w-3xl overflow-hidden">
 
             {/* Global Error Alert */}
             <FeedbackModal
@@ -335,7 +400,7 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
             />
 
             {/* Hero / Thumbnail Section */}
-            <div className="relative h-48 sm:h-64 bg-gray-100 group">
+            <div className="group relative h-48 border-b border-slate-200/60 bg-slate-100/60 sm:h-64">
                 {!showCoverUrlInput && form.thumbnailUrl ? (
                     <>
                         {/* If embeddable (e.g. Drive), use iframe. Else use img */}
@@ -346,35 +411,38 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
                                     className="w-full h-full border-0"
                                     allowFullScreen
                                     referrerPolicy="no-referrer"
+                                    title="Ảnh bìa"
                                 />
                                 {/* Overlay transparent div to process clicks for overlay buttons if needed? No, buttons are z-index higher */}
                             </div>
                         ) : (
                             /* eslint-disable-next-line @next/next/no-img-element */
-                            <img src={getGoogleDriveDirectLink(form.thumbnailUrl)} alt="Cover" className="w-full h-full object-cover transition-transform duration-700 hover:scale-105" referrerPolicy="no-referrer" />
+                            <img src={getGoogleDriveDirectLink(form.thumbnailUrl)} alt="Ảnh bìa" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                         )}
 
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 pointer-events-none">
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 bg-slate-900/40 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                             {/* Inner buttons need pointer-events-auto */}
-                            <div className="flex gap-2 pointer-events-auto">
+                            <div className="pointer-events-auto flex flex-wrap justify-center gap-2 px-4">
                                 <Button type="button" variant="secondary" size="sm" onClick={() => document.getElementById('thumbnail-upload-hero').click()}>
-                                    <ImageIcon className="w-4 h-4 mr-2" /> Change
+                                    <ImageIcon /> Đổi ảnh
                                 </Button>
                                 <Button type="button" variant="secondary" size="sm" onClick={() => setShowCoverUrlInput(true)}>
-                                    <LinkIcon className="w-4 h-4 mr-2" /> URL
+                                    <LinkIcon /> Dán URL
                                 </Button>
                                 <Button type="button" variant="destructive" size="sm" onClick={() => { if (form.thumbnailUrl) setPendingDeletions(prev => [...prev, form.thumbnailUrl]); handleChange({ target: { name: 'thumbnailUrl', value: '' } }); }}>
-                                    Remove
+                                    <Trash2 /> Gỡ ảnh
                                 </Button>
                             </div>
                         </div>
                     </>
                 ) : (
                     showCoverUrlInput ? (
-                        <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 bg-gray-50">
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-slate-50/70 p-6">
                             <div className="flex w-full max-w-sm gap-2">
+                                {/* The "Thêm" button reads this input as its previousElementSibling: keep them adjacent. */}
                                 <Input
-                                    placeholder="Paste image URL (https://...)"
+                                    placeholder="Dán URL ảnh (https://…)"
+                                    aria-label="URL ảnh bìa"
                                     autoFocus
                                     className="bg-white"
                                     onKeyDown={(e) => {
@@ -399,37 +467,35 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
                                         }
                                     }}
                                 >
-                                    Add
+                                    Thêm
                                 </Button>
-                                <Button type="button" variant="ghost" onClick={() => setShowCoverUrlInput(false)}>Cancel</Button>
+                                <Button type="button" variant="ghost" onClick={() => setShowCoverUrlInput(false)}>Hủy</Button>
                             </div>
-                            <p className="text-xs text-gray-400">Supported: JPG, PNG, WebP, GIF</p>
+                            <p className="text-xs text-slate-500">Hỗ trợ: JPG, PNG, WebP, GIF</p>
                         </div>
                     ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-4">
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-4 px-4 text-slate-400">
                             <div className="flex flex-col items-center gap-1">
-                                <ImageIcon className="w-12 h-12 opacity-30" />
-                                <span className="text-sm font-medium opacity-70">{config.labels?.thumbnail || 'Add Cover Image'}</span>
+                                <ImageIcon className="h-12 w-12 opacity-40" />
+                                <span className="text-sm font-medium text-slate-500">{showLabel(config.labels?.thumbnail, 'Thêm ảnh bìa')}</span>
                             </div>
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-wrap items-center justify-center gap-3">
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="gap-2 bg-white"
                                     onClick={() => document.getElementById('thumbnail-upload-hero').click()}
                                 >
-                                    Upload
+                                    <Upload /> Tải lên
                                 </Button>
-                                <span className="text-xs opacity-50">or</span>
+                                <span className="text-xs text-slate-400">hoặc</span>
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="gap-2 bg-white"
                                     onClick={() => setShowCoverUrlInput(true)}
                                 >
-                                    <LinkIcon className="w-3 h-3" /> Paste URL
+                                    <LinkIcon /> Dán URL
                                 </Button>
                             </div>
                         </div>
@@ -437,33 +503,38 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
                 )}
                 <input id="thumbnail-upload-hero" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} disabled={uploadingImage} />
                 {uploadingImage && (
-                    <div className="absolute inset-0 bg-white/80 backdrop-blur-sm flex items-center justify-center z-10">
-                        <span className="animate-pulse font-bold text-indigo-600">Uploading Cover...</span>
+                    <div role="status" className="absolute inset-0 z-10 flex items-center justify-center bg-white/80 backdrop-blur-sm">
+                        <span className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700">
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Đang tải ảnh bìa lên…
+                        </span>
                     </div>
                 )}
             </div>
 
             {/* Content Body */}
-            <div className="p-6 sm:p-8 space-y-8">
+            <div className="space-y-8 p-5 sm:p-8">
 
                 {/* Header Inputs */}
-                <div className="space-y-4 border-b pb-6">
-                    <div className="flex flex-wrap gap-4 items-center justify-between">
+                <div className="space-y-5 border-b border-slate-200/70 pb-6">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
                         {/* Group Badge / Number */}
-                        <div className="flex items-center gap-2 text-indigo-600 font-semibold tracking-wide uppercase text-xs sm:text-sm bg-indigo-50 px-3 py-1 rounded-full">
-                            <span className="whitespace-nowrap">{config.labels?.groupName || 'Group'}</span>
+                        <div className={cn('flex min-w-0 items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-700 ring-1 ring-blue-100 sm:text-sm', config.includeGroupName && 'w-full sm:w-auto')}>
+                            <span className="whitespace-nowrap">{showLabel(config.labels?.groupName, 'Nhóm')}<RequiredMark /></span>
                             <Input
                                 id="groupNumber" name="groupNumber" type="number"
-                                className="w-12 h-auto py-0 px-1 border-none bg-transparent hover:bg-white focus:bg-white text-indigo-700 font-bold focus-visible:ring-0 p-0 rounded text-center"
+                                aria-label="Số nhóm"
+                                className="h-7 w-16 shrink-0 rounded-md border-none bg-white/80 px-1 py-0 text-center font-bold text-blue-700 shadow-none hover:bg-white focus:bg-white"
                                 value={form.groupNumber} onChange={handleChange} required placeholder="#"
                             />
                             {config.includeGroupName && (
                                 <>
-                                    <span className="text-indigo-300">|</span>
+                                    <span className="text-blue-300" aria-hidden="true">|</span>
                                     <Input
                                         id="groupName" name="groupName"
-                                        className="h-auto py-0 px-1 border-none bg-transparent hover:bg-white focus:bg-white text-indigo-700 font-bold focus-visible:ring-0 p-0 rounded w-full min-w-[100px]"
-                                        value={form.groupName} onChange={handleChange} placeholder="Team Name"
+                                        aria-label="Tên nhóm"
+                                        className="h-7 min-w-[100px] flex-1 rounded-md border-none bg-white/80 px-2 py-0 font-bold text-blue-700 shadow-none hover:bg-white focus:bg-white sm:w-56 sm:flex-none"
+                                        value={form.groupName} onChange={handleChange} placeholder="Tên nhóm"
                                     />
                                 </>
                             )}
@@ -471,13 +542,13 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
                         {/* Status or other metadata could go here */}
                     </div>
 
-                    <div>
-                        <Label htmlFor="projectName" className="sr-only">Project Name</Label>
+                    <div className="space-y-1.5">
+                        <Label htmlFor="projectName" className="text-slate-700">Tên dự án<RequiredMark /></Label>
                         <Input
                             id="projectName" name="projectName" required
-                            className="text-3xl sm:text-4xl font-extrabold border-none px-0 shadow-none focus-visible:ring-0 placeholder:text-gray-300 h-auto"
+                            className="h-auto rounded-xl px-4 py-2.5 text-2xl font-bold text-slate-900 placeholder:font-semibold placeholder:text-slate-300 md:text-3xl"
                             value={form.projectName} onChange={handleChange}
-                            placeholder="Enter Project Title"
+                            placeholder="Nhập tên dự án"
                         />
                     </div>
                 </div>
@@ -487,12 +558,9 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
 
                     {/* Team Members Section */}
                     <section className="space-y-3">
-                        <div className="flex justify-between items-center">
-                            <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-                                <span className="w-1 h-6 bg-indigo-500 rounded-full inline-block"></span>
-                                Team Members
-                            </h3>
-                            <div className="flex gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <SectionTitle icon={Users}>Thành viên nhóm</SectionTitle>
+                            <div className="flex flex-wrap gap-2">
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -509,7 +577,9 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
                                         }
                                     }}
                                 >
-                                    {session?.user && members.some(m => m.email === session.user.email) ? 'Added' : 'Add Me'}
+                                    {session?.user && members.some(m => m.email === session.user.email)
+                                        ? <><Check /> Đã thêm</>
+                                        : <><UserPlus /> Thêm tôi</>}
                                 </Button>
                                 <MemberSearchDialog onAddMember={addMemberFromDialog} topicId={topicId} />
                             </div>
@@ -517,81 +587,96 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
 
                         <div className="grid gap-3 sm:grid-cols-2">
                             {members.map((member, idx) => (
-                                <div key={idx} className="flex items-start gap-3 bg-gray-50 hover:bg-gray-100 p-3 rounded-lg border border-transparent hover:border-gray-200 transition-all group">
-                                    <div className="w-10 h-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-lg shrink-0">
+                                <div key={idx} className="ui-subtle flex items-start gap-3 p-3">
+                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-lg font-bold text-blue-600 ring-1 ring-blue-100">
                                         {member.name.charAt(0).toUpperCase()}
                                     </div>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="font-semibold text-sm truncate flex items-center gap-1">
-                                            {member.name}
-                                            {member.isRegistered && <span className="text-green-500 text-[10px]" title="Verified">✓</span>}
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-1 text-sm font-semibold text-slate-900">
+                                            <span className="truncate">{member.name}</span>
+                                            {member.isRegistered && (
+                                                <span className="shrink-0 text-emerald-600" title="Đã xác minh">
+                                                    <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                                    <span className="sr-only">Đã xác minh</span>
+                                                </span>
+                                            )}
                                         </div>
-                                        <div className="text-xs text-gray-500 truncate">{member.studentId}</div>
-                                        <div className="text-xs text-gray-400 truncate">{member.email}</div>
+                                        <div className="truncate text-xs text-slate-500">{member.studentId}</div>
+                                        <div className="truncate text-xs text-slate-400">{member.email}</div>
                                     </div>
-                                    <button type="button" onClick={() => removeMember(idx)} className="text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity p-1">
-                                        ✕
+                                    <button
+                                        type="button"
+                                        onClick={() => removeMember(idx)}
+                                        aria-label={`Gỡ ${member.name} khỏi nhóm`}
+                                        title="Gỡ khỏi nhóm"
+                                        className="shrink-0 rounded-md p-1 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                    >
+                                        <X className="h-4 w-4" />
                                     </button>
                                 </div>
                             ))}
                             {members.length === 0 && (
-                                <div className="sm:col-span-2 text-center py-6 text-gray-400 border-2 border-dashed rounded-lg bg-gray-50/50">
-                                    No members added yet. Click search to add.
-                                </div>
+                                <EmptyState
+                                    className="py-8 sm:col-span-2"
+                                    icon={Users}
+                                    title="Chưa có thành viên nào"
+                                    description="Bấm “Thêm tôi” hoặc “Thêm thành viên” để thêm sinh viên vào nhóm."
+                                />
                             )}
                         </div>
                     </section>
 
                     {/* Links Section */}
                     <section className="space-y-4">
-                        <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-                            <span className="w-1 h-6 bg-green-500 rounded-full inline-block"></span>
-                            Project Links
-                        </h3>
+                        <SectionTitle icon={LinkIcon}>Liên kết dự án</SectionTitle>
 
-                        <div className="space-y-4 max-w-xl">
+                        <div className="space-y-5">
                             {/* Presentation */}
                             {(config.includePresentation !== false) && (
-                                <div>
-                                    <div className="flex justify-between items-center mb-1.5">
-                                        <Label htmlFor="presentationLink" className="block text-gray-600 font-medium">
-                                            {config.labels?.presentation || 'Presentation Slides'}
+                                <div className="space-y-1.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                                        <Label htmlFor="presentationLink" className="text-slate-700">
+                                            {showLabel(config.labels?.presentation, 'Slide thuyết trình')}
                                         </Label>
                                         <div className="flex items-center gap-2">
-                                            {form.presentationLink && getLinkType(form.presentationLink) && <LinkBadge type={getLinkType(form.presentationLink)} />}
+                                            {form.presentationLink && getLinkType(form.presentationLink) && <LinkTypeBadge type={getLinkType(form.presentationLink)} />}
                                         </div>
                                     </div>
-                                    <div className="flex gap-2 items-center">
+                                    <div className="flex items-center gap-2">
                                         <div className="relative flex-1">
                                             <Input
                                                 id="presentationLink" name="presentationLink"
                                                 value={form.presentationLink} onChange={handleChange}
-                                                placeholder="https://docs.google.com/presentation/..."
-                                                className="pl-9 bg-white"
+                                                placeholder="https://docs.google.com/presentation/…"
+                                                className="pl-9"
                                             />
-                                            <Presentation className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+                                            <Presentation className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                                         </div>
 
                                         {form.presentationLink && (
                                             <Dialog>
                                                 <DialogTrigger asChild>
-                                                    <Button type="button" variant="ghost" size="icon" className="h-10 w-10 text-blue-600 hover:text-blue-700 hover:bg-blue-50">
-                                                        <MonitorPlay className="w-5 h-5" />
+                                                    <Button
+                                                        type="button" variant="ghost" size="icon"
+                                                        className="shrink-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+                                                        aria-label="Xem trước slide thuyết trình" title="Xem trước"
+                                                    >
+                                                        <MonitorPlay />
                                                     </Button>
                                                 </DialogTrigger>
                                                 <DialogContent className="max-w-4xl w-full h-[80vh] p-0 flex flex-col bg-black/90 border-0">
                                                     <DialogHeader className="sr-only">
-                                                        <DialogTitle>Presentation Preview</DialogTitle>
+                                                        <DialogTitle>Xem trước slide thuyết trình</DialogTitle>
                                                     </DialogHeader>
                                                     <div className="flex-1 w-full overflow-hidden relative">
-                                                        <iframe src={getEmbedUrl(form.presentationLink, 'presentation')} className="w-full h-full absolute inset-0" frameBorder="0" allowFullScreen referrerPolicy="no-referrer" title="Preview" />
+                                                        <iframe src={getEmbedUrl(form.presentationLink, 'presentation')} className="w-full h-full absolute inset-0" frameBorder="0" allowFullScreen referrerPolicy="no-referrer" title="Xem trước" />
                                                     </div>
                                                     <div className="p-2 flex justify-center">
-                                                        <a href={form.presentationLink} target="_blank" rel="noopener noreferrer">
-                                                            <Button variant="secondary" size="sm" className="h-8 text-xs gap-2">
-                                                                Open Original <ExternalLink className="w-3 h-3" />
-                                                            </Button>
-                                                        </a>
+                                                        <Button asChild variant="secondary" size="sm" className="h-8 text-xs">
+                                                            <a href={form.presentationLink} target="_blank" rel="noopener noreferrer">
+                                                                Mở bản gốc <ExternalLink />
+                                                            </a>
+                                                        </Button>
                                                     </div>
                                                 </DialogContent>
                                             </Dialog>
@@ -602,39 +687,43 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
 
                             {/* Video */}
                             {(config.includeVideo !== false) && (
-                                <div>
-                                    <div className="flex justify-between items-center mb-1.5">
-                                        <Label htmlFor="videoLink" className="block text-gray-600 font-medium">
-                                            {config.labels?.video || 'Demo Video'}
+                                <div className="space-y-1.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                                        <Label htmlFor="videoLink" className="text-slate-700">
+                                            {showLabel(config.labels?.video, 'Video demo')}
                                         </Label>
-                                        <div className="flex items-center gap-2">
-                                            {form.videoLink && getLinkType(form.videoLink) && <LinkBadge type={getLinkType(form.videoLink)} />}
-                                            {videoTitle && <span className="text-xs text-gray-500 truncate max-w-[200px] bg-gray-100 px-1.5 py-0.5 rounded">{videoTitle}</span>}
+                                        <div className="flex min-w-0 items-center gap-2">
+                                            {form.videoLink && getLinkType(form.videoLink) && <LinkTypeBadge type={getLinkType(form.videoLink)} />}
+                                            {videoTitle && <span className="max-w-[200px] truncate rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600" title={videoTitle}>{videoTitle}</span>}
                                         </div>
                                     </div>
-                                    <div className="flex gap-2 items-center">
+                                    <div className="flex items-center gap-2">
                                         <div className="relative flex-1">
                                             <Input
                                                 id="videoLink" name="videoLink"
                                                 value={form.videoLink} onChange={handleChange}
-                                                placeholder="https://youtube.com/..."
-                                                className="pl-9 bg-white"
+                                                placeholder="https://youtube.com/…"
+                                                className="pl-9"
                                             />
-                                            <Video className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+                                            <Video className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                                         </div>
                                         {form.videoLink && (
                                             <Dialog>
                                                 <DialogTrigger asChild>
-                                                    <Button type="button" variant="ghost" size="icon" className="h-10 w-10 text-blue-600 hover:text-blue-700 hover:bg-blue-50">
-                                                        <MonitorPlay className="w-5 h-5" />
+                                                    <Button
+                                                        type="button" variant="ghost" size="icon"
+                                                        className="shrink-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+                                                        aria-label="Xem trước video" title="Xem trước"
+                                                    >
+                                                        <MonitorPlay />
                                                     </Button>
                                                 </DialogTrigger>
                                                 <DialogContent className="max-w-4xl w-full h-[80vh] p-0 flex flex-col bg-black/90 border-0">
                                                     <DialogHeader className="sr-only">
-                                                        <DialogTitle>Video Preview</DialogTitle>
+                                                        <DialogTitle>Xem trước video</DialogTitle>
                                                     </DialogHeader>
                                                     <div className="flex-1 w-full overflow-hidden relative">
-                                                        <iframe src={getEmbedUrl(form.videoLink, 'video')} className="w-full h-full absolute inset-0" frameBorder="0" allowFullScreen referrerPolicy="no-referrer" title="Preview" />
+                                                        <iframe src={getEmbedUrl(form.videoLink, 'video')} className="w-full h-full absolute inset-0" frameBorder="0" allowFullScreen referrerPolicy="no-referrer" title="Xem trước" />
                                                     </div>
                                                 </DialogContent>
                                             </Dialog>
@@ -645,34 +734,36 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
 
                             {/* Source Code */}
                             {config.includeSourceCode && (
-                                <div className="space-y-2">
-                                    <div className="flex justify-between items-center mb-1">
-                                        <Label htmlFor="sourceCodeLink">{config.labels?.sourceCode || 'Source Code (GitHub/GitLab)'}</Label>
+                                <div className="space-y-1.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                                        <Label htmlFor="sourceCodeLink" className="text-slate-700">{showLabel(config.labels?.sourceCode, 'Mã nguồn (GitHub/GitLab)')}</Label>
                                         <div className="flex items-center gap-2">
                                             {form.sourceCodeLink && getLinkType(form.sourceCodeLink) && (
-                                                <LinkBadge type={getLinkType(form.sourceCodeLink)} />
+                                                <LinkTypeBadge type={getLinkType(form.sourceCodeLink)} />
                                             )}
                                         </div>
                                     </div>
-                                    <div className="flex gap-2 items-center">
+                                    <div className="flex items-center gap-2">
                                         <div className="relative flex-1">
                                             <Input
                                                 id="sourceCodeLink" name="sourceCodeLink"
                                                 value={form.sourceCodeLink} onChange={handleChange}
-                                                placeholder="https://github.com/..."
+                                                placeholder="https://github.com/…"
                                                 className="pl-9"
                                             />
-                                            <LinkIcon className="w-4 h-4 absolute left-3 top-3 text-gray-400" />
+                                            <LinkIcon className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                                         </div>
                                         {form.sourceCodeLink && (
                                             <Button
                                                 type="button"
                                                 variant="ghost"
                                                 size="icon"
-                                                className="h-10 w-10 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                className="shrink-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
                                                 onClick={() => window.open(form.sourceCodeLink, '_blank')}
+                                                aria-label="Mở mã nguồn trong tab mới"
+                                                title="Mở trong tab mới"
                                             >
-                                                <ExternalLink className="w-5 h-5" />
+                                                <ExternalLink />
                                             </Button>
                                         )}
                                     </div>
@@ -690,27 +781,30 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
                                         const urlObj = new URL(url);
                                         const pathname = urlObj.pathname;
                                         const name = pathname.split('/').pop();
-                                        return name.length > 20 ? name.substring(0, 20) + '...' : name;
+                                        return name.length > 20 ? name.substring(0, 20) + '…' : name;
                                     } catch { return null; }
                                 };
                                 const filename = getFilename(resourceValue);
 
                                 return (
-                                    <div key={idx} className="space-y-2">
-                                        <div className="flex justify-between items-center mb-1">
-                                            <Label>
+                                    <div key={idx} className="space-y-1.5">
+                                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                                            <Label htmlFor={`resource-${idx}`} className="text-slate-700">
                                                 {req.label}
-                                                {req.type !== 'url' && <span className="text-xs text-gray-400 font-normal ml-1">({req.type})</span>}
-                                                {req.optional && <span className="text-xs text-slate-400 font-normal italic ml-2">(Optional)</span>}
+                                                {!req.optional && <RequiredMark />}
+                                                {req.type !== 'url' && <span className="ml-1 text-xs font-normal text-slate-400">({RESOURCE_TYPE_LABEL[req.type] ?? req.type})</span>}
+                                                {req.optional && <span className="ml-2 text-xs font-normal italic text-slate-400">(không bắt buộc)</span>}
                                             </Label>
-                                            <div className="flex items-center gap-2">
-                                                {resourceValue && getLinkType(resourceValue) && <LinkBadge type={getLinkType(resourceValue)} />}
-                                                {filename && <span className="text-xs text-gray-500 font-mono bg-gray-100 px-1.5 py-0.5 rounded truncate max-w-[150px]" title={resourceValue}>{filename}</span>}
+                                            <div className="flex min-w-0 items-center gap-2">
+                                                {resourceValue && getLinkType(resourceValue) && <LinkTypeBadge type={getLinkType(resourceValue)} />}
+                                                {filename && <span className="max-w-[150px] truncate rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-600" title={resourceValue}>{filename}</span>}
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <div className="relative flex-1">
                                                 <Input
+                                                    id={`resource-${idx}`}
+                                                    aria-required={!req.optional}
                                                     value={resourceValue}
                                                     onChange={(e) => {
                                                         const val = e.target.value;
@@ -722,15 +816,15 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
                                                             return { ...prev, resources: newResources };
                                                         });
                                                     }}
-                                                    placeholder={`Link to ${req.label}...`}
+                                                    placeholder={`Liên kết tới ${req.label}…`}
                                                     className="pl-9"
                                                 />
                                                 {/* Icon Mapping */}
-                                                {req.type === 'video' ? <Video className="w-4 h-4 absolute left-3 top-3 text-gray-400" /> :
-                                                    req.type === 'image' ? <ImageIcon className="w-4 h-4 absolute left-3 top-3 text-gray-400" /> :
-                                                        (req.type === 'pdf' || req.type === 'doc') ? <FileText className="w-4 h-4 absolute left-3 top-3 text-gray-400" /> :
-                                                            req.type === 'presentation' ? <Presentation className="w-4 h-4 absolute left-3 top-3 text-amber-500" /> :
-                                                                <LinkIcon className="w-4 h-4 absolute left-3 top-3 text-gray-400" />}
+                                                {req.type === 'video' ? <Video className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" /> :
+                                                    req.type === 'image' ? <ImageIcon className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" /> :
+                                                        (req.type === 'pdf' || req.type === 'doc') ? <FileText className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" /> :
+                                                            req.type === 'presentation' ? <Presentation className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-amber-500" /> :
+                                                                <LinkIcon className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />}
                                             </div>
 
                                             {/* Preview Button (Right of Input) */}
@@ -742,21 +836,22 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
                                                             variant="ghost"
                                                             size="icon"
                                                             disabled={!resourceValue}
-                                                            className={`h-10 w-10 ${!resourceValue ? 'text-gray-300' : 'text-blue-600 hover:text-blue-700 hover:bg-blue-50'}`}
-                                                            title={`Preview ${req.label}`}
+                                                            className={cn('shrink-0', !resourceValue ? 'text-slate-300' : 'text-blue-600 hover:bg-blue-50 hover:text-blue-700')}
+                                                            title={`Xem trước ${req.label}`}
+                                                            aria-label={`Xem trước ${req.label}`}
                                                         >
-                                                            {req.type === 'image' ? <ImageIcon className="w-5 h-5" /> :
-                                                                req.type === 'presentation' ? <Presentation className="w-5 h-5" /> :
-                                                                    <FileText className="w-5 h-5" />}
+                                                            {req.type === 'image' ? <ImageIcon /> :
+                                                                req.type === 'presentation' ? <Presentation /> :
+                                                                    <FileText />}
                                                         </Button>
                                                     </DialogTrigger>
                                                     {resourceValue && (
                                                         <DialogContent className={`border-0 p-0 ${req.type === 'image' ? 'bg-transparent shadow-none sm:max-w-3xl flex items-center justify-center' : 'bg-white sm:max-w-4xl h-[80vh] overflow-hidden'}`}>
-                                                            <DialogTitle className="sr-only">Preview {req.label}</DialogTitle>
+                                                            <DialogTitle className="sr-only">Xem trước {req.label}</DialogTitle>
 
                                                             {req.type === 'pdf' && (
                                                                 <div className="w-full h-full overflow-y-auto">
-                                                                    <PDFPreview url={resourceValue} />
+                                                                    <PDFPreview url={resourceValue} labels={PDF_LABELS} />
                                                                 </div>
                                                             )}
 
@@ -767,9 +862,10 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
                                                                         className="w-full h-full"
                                                                         frameBorder="0"
                                                                         referrerPolicy="no-referrer"
+                                                                        title={`Xem trước ${req.label}`}
                                                                     />
-                                                                    <div className="absolute bottom-2 right-2 text-[10px] text-gray-500 bg-white/80 px-2 rounded pointer-events-none">
-                                                                        Requires public link
+                                                                    <div className="pointer-events-none absolute bottom-2 right-2 rounded bg-white/80 px-2 text-[10px] text-slate-500">
+                                                                        Cần liên kết công khai
                                                                     </div>
                                                                 </div>
                                                             )}
@@ -782,6 +878,7 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
                                                                         frameBorder="0"
                                                                         allowFullScreen
                                                                         referrerPolicy="no-referrer"
+                                                                        title={`Xem trước ${req.label}`}
                                                                     />
                                                                 </div>
                                                             )}
@@ -796,13 +893,14 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
                                                                                 frameBorder="0"
                                                                                 allowFullScreen
                                                                                 referrerPolicy="no-referrer"
+                                                                                title={`Xem trước ${req.label}`}
                                                                             />
                                                                         </div>
                                                                     ) : (
                                                                         /* eslint-disable-next-line @next/next/no-img-element */
                                                                         <img
                                                                             src={resourceValue}
-                                                                            alt="Preview"
+                                                                            alt={`Xem trước ${req.label}`}
                                                                             className="max-h-[85vh] max-w-full rounded-lg shadow-2xl"
                                                                         />
                                                                     )}
@@ -823,36 +921,38 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
                     {/* Additional Materials */}
                     {config.includeMaterials && (
                         <section className="space-y-3">
-                            <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-                                <span className="w-1 h-6 bg-yellow-500 rounded-full inline-block"></span>
-                                {config.labels?.materials || 'Additional Materials'}
-                            </h3>
-                            <div className="bg-gray-50 p-4 rounded-lg space-y-3">
+                            <SectionTitle icon={Paperclip}>{showLabel(config.labels?.materials, 'Tài liệu bổ sung')}</SectionTitle>
+                            <div className="ui-subtle space-y-3 p-4">
                                 {additionalMaterials.map((mat, idx) => (
-                                    <div key={idx} className="flex gap-2 items-end">
-                                        <div className="flex-1">
+                                    <div key={idx} className="flex items-start gap-2">
+                                        <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-3">
                                             <Input
                                                 value={mat.label}
                                                 onChange={(e) => handleMaterialChange(idx, 'label', e.target.value)}
-                                                placeholder="Label (e.g. Report)"
-                                                className="bg-white"
+                                                placeholder="Nhãn (ví dụ: Báo cáo)"
+                                                aria-label={`Nhãn tài liệu ${idx + 1}`}
                                             />
-                                        </div>
-                                        <div className="flex-[2]">
                                             <Input
                                                 value={mat.url}
                                                 onChange={(e) => handleMaterialChange(idx, 'url', e.target.value)}
                                                 placeholder="URL"
-                                                className="bg-white"
+                                                aria-label={`URL tài liệu ${idx + 1}`}
+                                                className="sm:col-span-2"
                                             />
                                         </div>
-                                        <Button type="button" variant="ghost" size="icon" onClick={() => removeMaterial(idx)} className="text-gray-400 hover:text-red-500">
-                                            ✕
+                                        <Button
+                                            type="button" variant="ghost" size="icon"
+                                            onClick={() => removeMaterial(idx)}
+                                            className="shrink-0 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                                            aria-label={`Gỡ tài liệu ${idx + 1}`}
+                                            title="Gỡ"
+                                        >
+                                            <X />
                                         </Button>
                                     </div>
                                 ))}
-                                <Button type="button" variant="outline" size="sm" onClick={addMaterial} className="w-full border-dashed text-gray-500 hover:text-gray-800 hover:border-gray-400 hover:bg-white">
-                                    + Add Item
+                                <Button type="button" variant="outline" size="sm" onClick={addMaterial} className="w-full border-dashed text-slate-600 hover:text-slate-900">
+                                    <Plus /> Thêm mục
                                 </Button>
                             </div>
                         </section>
@@ -864,12 +964,14 @@ export default function TopicSubmissionForm({ topicId, topicConfig, existingSubm
             </div>
 
             {/* Footer Actions */}
-            <div className="p-6 bg-gray-50 border-t flex justify-between items-center">
-                <div className="text-xs text-gray-400">
-                    * Required fields
-                </div>
-                <Button type="submit" size="lg" disabled={submitting} className="px-8 shadow-lg shadow-indigo-100 font-bold bg-indigo-600 hover:bg-indigo-700 text-white">
-                    {submitting ? 'Saving Project...' : (existingSubmission ? 'Update Project' : 'Submit Project')}
+            <div className="flex flex-col gap-3 border-t border-slate-200/70 bg-white/40 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+                <p className="text-xs text-slate-500">
+                    <span className="text-red-500">*</span> Trường bắt buộc
+                </p>
+                <Button type="submit" size="lg" disabled={submitting} className="w-full sm:w-auto">
+                    {submitting
+                        ? <><Loader2 className="animate-spin" /> Đang lưu…</>
+                        : (existingSubmission ? 'Cập nhật bài nộp' : 'Nộp bài')}
                 </Button>
             </div>
         </form>

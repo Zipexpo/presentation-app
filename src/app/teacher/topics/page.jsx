@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { BookOpen, CalendarClock, Plus, Presentation, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -13,6 +14,28 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { PageHeader } from '@/components/app/PageHeader'
+import { Panel } from '@/components/app/Panel'
+import { EmptyState } from '@/components/app/EmptyState'
+import { LoadingState } from '@/components/app/LoadingState'
+import { cn } from '@/lib/utils'
+
+const PILL = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset'
+
+// Date in vi-VN plus the time of day, which matters for a deadline.
+const formatDateTime = (value) => {
+  if (!value) return '-'
+  const d = new Date(value)
+  return `${d.toLocaleDateString('vi-VN')}, ${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+}
+
+// Optional parts of a submission a topic can ask for, keyed as in form.submissionConfig.
+const REQUIREMENTS = [
+  { key: 'includeSourceCode', label: 'Liên kết mã nguồn' },
+  { key: 'includeThumbnail', label: 'Ảnh thu nhỏ (URL)' },
+  { key: 'includeMaterials', label: 'Tài liệu khác' },
+  { key: 'includeGroupName', label: 'Tên nhóm (không bắt buộc)' },
+]
 
 export default function TeacherTopicsPage() {
   const { data: session, status } = useSession()
@@ -92,7 +115,7 @@ export default function TeacherTopicsPage() {
       })
       const data = await res.json()
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to create topic')
+        throw new Error(data.error || 'Không tạo được chủ đề.')
       }
       setTopics((prev) => [data, ...prev])
       setForm({
@@ -103,220 +126,210 @@ export default function TeacherTopicsPage() {
       })
     } catch (err) {
       console.error('Error in topic creation:', err);
-      setError(err.message || 'An unexpected error occurred')
+      setError(err.message || 'Đã có lỗi xảy ra. Vui lòng thử lại.')
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-8">
-      <h1 className="text-2xl font-bold mb-4">My Topics</h1>
+    <>
+      <PageHeader
+        title="Chủ đề"
+        description="Tạo chủ đề thuyết trình, đặt hạn nộp và quản lý các chủ đề bạn tạo hoặc được mời tham gia."
+      />
 
-      <section className="glass-card p-6 space-y-4">
-        <h2 className="text-lg font-semibold">Create New Topic</h2>
-        <form onSubmit={handleSubmit} className="grid gap-4 md:grid-cols-2">
-          <div className="md:col-span-2">
-            <Label htmlFor="title">Title</Label>
-            <Input
-              id="title"
-              name="title"
-              value={form.title}
-              onChange={handleChange}
-              required
-            />
-          </div>
-          <div className="md:col-span-2">
-            <Label htmlFor="classId">Link Class (Optional)</Label>
-            <select
-              id="classId"
-              name="classId"
-              value={form.classId}
-              onChange={handleChange}
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <option value="">-- No Class Restriction --</option>
-              {classes.map(cls => (
-                <option key={cls._id} value={cls._id}>{cls.name}</option>
-              ))}
-            </select>
-            <p className="text-xs text-gray-500 mt-1">Linking a class restricts submissions and search to students in that class.</p>
-          </div>
-          <div className="md:col-span-2">
-            <Label htmlFor="description">Description</Label>
-            <Input
-              id="description"
-              name="description"
-              value={form.description}
-              onChange={handleChange}
-              required
-            />
-          </div>
-          <div>
-            <Label htmlFor="submissionDeadline">Submission Deadline</Label>
-            <Input
-              id="submissionDeadline"
-              name="submissionDeadline"
-              type="datetime-local"
-              value={form.submissionDeadline}
-              onChange={handleChange}
-              required
-            />
-          </div>
-          <div>
-            <Label htmlFor="presentationDate">Presentation Date</Label>
-            <Input
-              id="presentationDate"
-              name="presentationDate"
-              type="datetime-local"
-              value={form.presentationDate}
-              onChange={handleChange}
-              required
-            />
-          </div>
-
-          {error && (
-            <p className="md:col-span-2 text-sm text-red-600">{error}</p>
-          )}
-
-          <div className="md:col-span-2 space-y-2 border p-4 rounded-lg bg-gray-50">
-            <Label className="font-semibold">Submission Requirements</Label>
-            <div className="flex gap-6">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.submissionConfig.includeSourceCode}
-                  onChange={(e) => setForm(p => ({
-                    ...p,
-                    submissionConfig: { ...p.submissionConfig, includeSourceCode: e.target.checked }
-                  }))}
-                  className="w-4 h-4"
-                />
-                <span className="text-sm">Source Code Link</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.submissionConfig.includeThumbnail}
-                  onChange={(e) => setForm(p => ({
-                    ...p,
-                    submissionConfig: { ...p.submissionConfig, includeThumbnail: e.target.checked }
-                  }))}
-                  className="w-4 h-4"
-                />
-                <span className="text-sm">Thumbnail URL</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.submissionConfig.includeMaterials}
-                  onChange={(e) => setForm(p => ({
-                    ...p,
-                    submissionConfig: { ...p.submissionConfig, includeMaterials: e.target.checked }
-                  }))}
-                  className="w-4 h-4"
-                />
-                <span className="text-sm">Other Materials</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.submissionConfig.includeGroupName}
-                  onChange={(e) => setForm(p => ({
-                    ...p,
-                    submissionConfig: { ...p.submissionConfig, includeGroupName: e.target.checked }
-                  }))}
-                  className="w-4 h-4"
-                />
-                <span className="text-sm">Group Name (Optional)</span>
-              </label>
+      <div className="grid items-start gap-6 xl:grid-cols-5">
+        <Panel className="min-w-0 xl:col-span-2" title="Tạo chủ đề mới" icon={Plus}>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="title">Tên chủ đề</Label>
+              <Input
+                id="title"
+                name="title"
+                value={form.title}
+                onChange={handleChange}
+                required
+              />
             </div>
-          </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="classId">Lớp học (không bắt buộc)</Label>
+              <select
+                id="classId"
+                name="classId"
+                // `?? ''`: the form reset after creating a topic leaves classId out.
+                value={form.classId ?? ''}
+                onChange={handleChange}
+                className="h-9 w-full rounded-md border border-input bg-white/75 px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <option value="">Không giới hạn theo lớp</option>
+                {classes.map(cls => (
+                  <option key={cls._id} value={cls._id}>{cls.name}</option>
+                ))}
+              </select>
+              <p className="text-xs text-slate-500">
+                Khi gắn lớp, chỉ sinh viên của lớp đó mới nộp bài được và mới được tìm thấy khi thêm thành viên vào nhóm.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="description">Mô tả</Label>
+              <Input
+                id="description"
+                name="description"
+                value={form.description}
+                onChange={handleChange}
+                required
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+              <div className="space-y-1.5">
+                <Label htmlFor="submissionDeadline">Hạn nộp</Label>
+                <Input
+                  id="submissionDeadline"
+                  name="submissionDeadline"
+                  type="datetime-local"
+                  value={form.submissionDeadline}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="presentationDate">Ngày thuyết trình</Label>
+                <Input
+                  id="presentationDate"
+                  name="presentationDate"
+                  type="datetime-local"
+                  value={form.presentationDate}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
+            </div>
 
-          <div className="md:col-span-2">
+            {error && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700">
+                {error}
+              </div>
+            )}
+
+            <div role="group" aria-labelledby="submission-requirements" className="ui-subtle space-y-3 p-4">
+              <p id="submission-requirements" className="text-sm font-semibold text-slate-800">Yêu cầu nộp bài</p>
+              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-1">
+                {REQUIREMENTS.map(({ key, label }) => (
+                  <label key={key} className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      // `?.`: the form reset after creating a topic leaves submissionConfig out.
+                      checked={Boolean(form.submissionConfig?.[key])}
+                      onChange={(e) => setForm(p => ({
+                        ...p,
+                        submissionConfig: { ...p.submissionConfig, [key]: e.target.checked }
+                      }))}
+                      className="h-4 w-4 shrink-0 cursor-pointer accent-blue-600"
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
             <Button type="submit" disabled={saving}>
-              {saving ? 'Creating...' : 'Create Topic'}
+              {saving ? 'Đang tạo…' : 'Tạo chủ đề'}
             </Button>
-          </div>
-        </form>
-      </section>
+          </form>
+        </Panel>
 
-      <section className="glass-card p-6">
-        <h2 className="text-lg font-semibold mb-3">Existing Topics</h2>
-        {loading ? (
-          <p>Loading topics...</p>
-        ) : !topics.length ? (
-          <p className="text-sm text-gray-500">No topics yet.</p>
-        ) : (
-          <ul className="space-y-3">
-            {topics.map((topic) => {
-              const isOwner = topic.teacherId === session.user.id;
-              return (
-                <li
-                  key={topic._id}
-                  className={`border rounded-md p-3 flex flex-col gap-1 hover:bg-gray-50 transition-colors ${!isOwner ? 'bg-blue-50/30 border-blue-100' : ''}`}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <div className="font-semibold">{topic.title}</div>
-                        {isOwner ? (
-                          <span className="text-[10px] uppercase font-bold bg-green-100 text-green-700 px-1.5 py-0.5 rounded border border-green-200">Owner</span>
-                        ) : (
-                          <span className="text-[10px] uppercase font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded border border-blue-200">Invited</span>
-                        )}
-                      </div>
-                      <div className="text-sm text-gray-600">
-                        {topic.description}
-                      </div>
-                    </div>
-                    <Link href={`/teacher/topic/${topic._id}`}>
-                      <Button size="sm" variant={isOwner ? "outline" : "secondary"}>
-                        {isOwner ? 'Manage' : 'View'}
-                      </Button>
-                    </Link>
-                  </div>
-                  <div className="text-xs text-gray-500 flex flex-wrap gap-4 mt-1 items-center">
-                    <span>
-                      Submission:{' '}
-                      {topic.submissionDeadline
-                        ? new Date(topic.submissionDeadline).toLocaleString()
-                        : '-'}
-                    </span>
-                    <span>
-                      Presentation:{' '}
-                      {topic.presentationDate
-                        ? new Date(topic.presentationDate).toLocaleString()
-                        : '-'}
-                    </span>
-                    {isOwner && topic.invitedTeachers?.length > 0 && (
-                      <TooltipProvider delayDuration={0}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="flex items-center gap-1 text-slate-600 bg-slate-100 px-2 py-0.5 rounded cursor-help transition-colors hover:bg-slate-200">
-                              Shared with {topic.invitedTeachers.length} users
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent className="bg-slate-900 border-slate-800 text-slate-100 text-xs shadow-xl p-3">
-                            <p className="font-semibold mb-1 text-slate-400">Invited Teachers:</p>
-                            <ul className="list-disc pl-3 space-y-0.5">
-                              {topic.invitedTeachers.map((email, i) => (
-                                <li key={i}>{email}</li>
-                              ))}
-                            </ul>
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
+        <Panel
+          className="min-w-0 xl:col-span-3"
+          title="Danh sách chủ đề"
+          description={!loading && topics.length ? `${topics.length} chủ đề` : undefined}
+          icon={BookOpen}
+        >
+          {loading ? (
+            <LoadingState label="Đang tải chủ đề…" />
+          ) : !topics.length ? (
+            <EmptyState
+              icon={BookOpen}
+              title="Chưa có chủ đề nào"
+              description="Tạo chủ đề đầu tiên để sinh viên bắt đầu nộp bài."
+            />
+          ) : (
+            <ul className="space-y-3">
+              {topics.map((topic) => {
+                // The list can arrive before the session does: session.user crashed the page then.
+                const isOwner = Boolean(session?.user?.id) && String(topic.teacherId) === String(session.user.id);
+                return (
+                  <li
+                    key={topic._id}
+                    className={cn(
+                      'rounded-xl border p-4 transition-colors',
+                      isOwner
+                        ? 'border-white/70 bg-white/50 hover:bg-white/75'
+                        : 'border-blue-100 bg-blue-50/50 hover:bg-blue-50/80'
                     )}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
-    </div>
+                  >
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="break-words font-semibold text-slate-900">{topic.title}</h3>
+                          {isOwner ? (
+                            <span className={cn(PILL, 'bg-emerald-50 text-emerald-700 ring-emerald-200')}>Chủ sở hữu</span>
+                          ) : (
+                            <span className={cn(PILL, 'bg-blue-50 text-blue-700 ring-blue-200')}>Được mời</span>
+                          )}
+                        </div>
+                        <p className="mt-1 break-words text-sm text-slate-600">
+                          {topic.description}
+                        </p>
+                      </div>
+                      <Button asChild size="sm" variant={isOwner ? "outline" : "secondary"} className="shrink-0 self-start">
+                        <Link href={`/teacher/topic/${topic._id}`}>
+                          {isOwner ? 'Quản lý' : 'Xem'}
+                        </Link>
+                      </Button>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500">
+                      <span className="inline-flex items-center gap-1.5">
+                        <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                        Hạn nộp:{' '}
+                        <span className="font-medium text-slate-700">{formatDateTime(topic.submissionDeadline)}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Presentation className="h-3.5 w-3.5" aria-hidden="true" />
+                        Thuyết trình:{' '}
+                        <span className="font-medium text-slate-700">{formatDateTime(topic.presentationDate)}</span>
+                      </span>
+                      {isOwner && topic.invitedTeachers?.length > 0 && (
+                        <TooltipProvider delayDuration={0}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span
+                                tabIndex={0}
+                                className="inline-flex cursor-help items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 transition-colors hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                Chia sẻ với {topic.invitedTeachers.length} giảng viên
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent className="bg-slate-900 border-slate-800 text-slate-100 text-xs shadow-xl p-3">
+                              <p className="font-semibold mb-1 text-slate-400">Giảng viên được mời:</p>
+                              <ul className="list-disc pl-3 space-y-0.5">
+                                {topic.invitedTeachers.map((email, i) => (
+                                  <li key={i}>{email}</li>
+                                ))}
+                              </ul>
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </Panel>
+      </div>
+    </>
   )
 }
-
-

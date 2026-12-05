@@ -2,12 +2,14 @@
 
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
 import Link from 'next/link';
-import { Pencil, Users, Link2, Copy, Check } from 'lucide-react';
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Check, Copy, Link2, Pencil, Plus, Search, SearchX, Users } from 'lucide-react';
+import { PageHeader } from '@/components/app/PageHeader';
+import { EmptyState } from '@/components/app/EmptyState';
+import { LoadingState } from '@/components/app/LoadingState';
 
 export default function ClassesPage() {
     const [classes, setClasses] = useState([]);
@@ -45,10 +47,10 @@ export default function ClassesPage() {
             });
             const data = await res.json();
             if (res.ok) setSyncCode({ code: data.code, kind, minutes: data.expiresInMinutes });
-            else setSyncErr(data.error || 'Could not create a code');
+            else setSyncErr(data.error || 'Không tạo được mã. Vui lòng thử lại.');
         } catch (error) {
             console.error(error);
-            setSyncErr('Could not create a code');
+            setSyncErr('Không tạo được mã. Vui lòng thử lại.');
         } finally {
             setSyncBusy(false);
         }
@@ -104,11 +106,11 @@ export default function ClassesPage() {
                 setEditName('');
                 fetchClasses();
             } else {
-                alert('Failed to update class name');
+                alert('Không đổi được tên lớp. Vui lòng thử lại.');
             }
         } catch (error) {
             console.error(error);
-            alert('Error updating class');
+            alert('Đã có lỗi khi đổi tên lớp. Vui lòng thử lại.');
         }
     };
 
@@ -117,126 +119,162 @@ export default function ClassesPage() {
     );
 
     return (
-        <div className="container mx-auto p-6 max-w-4xl">
-            <div className="flex justify-between items-center mb-6">
-                <h1 className="text-3xl font-bold">My Classes</h1>
-                <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-                    <DialogTrigger asChild>
-                        <Button>+ Create Class</Button>
-                    </DialogTrigger>
-                    <DialogContent>
-                        <DialogHeader>
-                            <DialogTitle>Create New Class</DialogTitle>
-                        </DialogHeader>
-                        <div className="py-4">
-                            <Label>Class Name</Label>
-                            <Input
-                                value={newClassName}
-                                onChange={(e) => setNewClassName(e.target.value)}
-                                placeholder="e.g. CS101 - Intro to AI"
-                            />
-                        </div>
-                        <DialogFooter>
-                            <Button onClick={handleCreateClass}>Create</Button>
-                        </DialogFooter>
-                    </DialogContent>
-                </Dialog>
-            </div>
+        <>
+            <PageHeader
+                title="Lớp học"
+                description="Quản lý danh sách sinh viên của từng lớp, đổi tên lớp và đồng bộ với Teamwo."
+                actions={
+                    <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+                        <DialogTrigger asChild>
+                            <Button><Plus /> Tạo lớp học</Button>
+                        </DialogTrigger>
+                        <DialogContent>
+                            <DialogHeader>
+                                <DialogTitle>Tạo lớp học mới</DialogTitle>
+                                <DialogDescription>Sau khi tạo lớp, bạn có thể nhập danh sách sinh viên từ tệp CSV.</DialogDescription>
+                            </DialogHeader>
+                            <div className="space-y-1.5 py-2">
+                                <Label htmlFor="new-class-name">Tên lớp học</Label>
+                                <Input
+                                    id="new-class-name"
+                                    value={newClassName}
+                                    onChange={(e) => setNewClassName(e.target.value)}
+                                    placeholder="Ví dụ: CS101 - Nhập môn AI"
+                                />
+                            </div>
+                            <DialogFooter>
+                                <Button onClick={handleCreateClass}>Tạo lớp học</Button>
+                            </DialogFooter>
+                        </DialogContent>
+                    </Dialog>
+                }
+            />
 
-            {/* Search Bar */}
-            <div className="mb-6">
-                <Input
-                    placeholder="Search classes..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="max-w-md"
-                />
-            </div>
-
-            {loading ? (
-                <p>Loading...</p>
-            ) : classes.length === 0 ? (
-                <div className="text-center py-10 border-2 border-dashed rounded-lg text-gray-500">
-                    No classes found. Create one to get started.
+            <div className="space-y-6">
+                {/* Search Bar */}
+                <div className="relative max-w-md">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                    <Input
+                        placeholder="Tìm lớp học…"
+                        aria-label="Tìm lớp học"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="pl-9"
+                    />
                 </div>
-            ) : (
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    {filteredClasses.map((cls) => (
-                        <Card key={cls._id} className="hover:shadow-md transition-shadow relative group">
-                            <CardHeader className="pb-2">
-                                <CardTitle className="flex justify-between items-center gap-2">
-                                    <span className="truncate" title={cls.name}>{cls.name}</span>
-                                    <span className="flex items-center gap-0.5 shrink-0">
+
+                {loading ? (
+                    <LoadingState label="Đang tải lớp học…" />
+                ) : classes.length === 0 ? (
+                    <EmptyState
+                        icon={Users}
+                        title="Chưa có lớp học nào"
+                        description="Tạo lớp học đầu tiên, sau đó nhập danh sách sinh viên của lớp."
+                        action={<Button onClick={() => setCreateOpen(true)}><Plus /> Tạo lớp học</Button>}
+                    />
+                ) : filteredClasses.length === 0 ? (
+                    <EmptyState
+                        icon={SearchX}
+                        title="Không tìm thấy lớp học phù hợp"
+                        description="Thử tìm bằng một phần khác của tên lớp."
+                    />
+                ) : (
+                    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                        {filteredClasses.map((cls) => (
+                            <div key={cls._id} className="ui-panel ui-panel-hover group relative flex flex-col p-5">
+                                <div className="flex items-start gap-3">
+                                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 transition-colors group-hover:bg-blue-600 group-hover:text-white">
+                                        <Users className="h-5 w-5" />
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <h2 className="break-words font-semibold text-slate-900">
+                                            {/* The link covers the whole card; the icon buttons sit above it. */}
+                                            <Link
+                                                href={`/teacher/classes/${cls._id}`}
+                                                className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-blue-500"
+                                            >
+                                                {cls.name}
+                                            </Link>
+                                        </h2>
+                                        <p className="mt-0.5 text-sm text-slate-500">{cls.students?.length || 0} sinh viên</p>
+                                    </div>
+                                    <div className="relative z-10 -mr-1 -mt-1 flex shrink-0 items-center">
                                         <Button
                                             variant="ghost"
-                                            size="sm"
-                                            className="h-6 w-6 p-0 text-slate-400 hover:text-blue-600"
-                                            title="Sync with Teamwo"
+                                            size="icon"
+                                            className="h-8 w-8 text-slate-500 hover:text-blue-700"
+                                            title="Đồng bộ với Teamwo"
+                                            aria-label={`Đồng bộ lớp ${cls.name} với Teamwo`}
                                             onClick={(e) => { e.preventDefault(); openSync(cls); }}
                                         >
-                                            <Link2 className="w-3.5 h-3.5" />
+                                            <Link2 />
                                         </Button>
                                         <Button
                                             variant="ghost"
-                                            size="sm"
-                                            className="h-6 w-6 p-0 text-slate-400 hover:text-blue-600"
-                                            title="Rename class"
+                                            size="icon"
+                                            className="h-8 w-8 text-slate-500 hover:text-blue-700"
+                                            title="Đổi tên lớp"
+                                            aria-label={`Đổi tên lớp ${cls.name}`}
                                             onClick={(e) => {
                                                 e.preventDefault();
                                                 setEditingClass(cls);
                                                 setEditName(cls.name);
                                             }}
                                         >
-                                            <Pencil className="w-3.5 h-3.5" />
+                                            <Pencil />
                                         </Button>
-                                    </span>
-                                </CardTitle>
-                                <CardDescription>{cls.students?.length || 0} Students</CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <Link href={`/teacher/classes/${cls._id}`}>
-                                    <Button variant="outline" className="w-full">Manage Class</Button>
-                                </Link>
-                            </CardContent>
-                        </Card>
-                    ))}
-                </div>
-            )}
+                                    </div>
+                                </div>
+                                <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700">
+                                    Quản lý lớp
+                                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
 
             {/* Teamwo sync — mint a one-time confirmation code for this class */}
             <Dialog open={!!syncClass} onOpenChange={(open) => !open && setSyncClass(null)}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Sync “{syncClass?.name}” with Teamwo</DialogTitle>
+                        <DialogTitle>Đồng bộ “{syncClass?.name}” với Teamwo</DialogTitle>
                     </DialogHeader>
                     {!syncCode ? (
-                        <div className="py-2 space-y-3">
+                        <div className="space-y-3 py-2">
                             <p className="text-sm text-slate-600">
-                                Pick a direction. A single-use code is generated — give it to the Teamwo
-                                manager, who enters it there. It expires in 30 minutes.
+                                Chọn chiều đồng bộ. Hệ thống tạo một mã dùng một lần: đưa mã này cho người quản lý bên Teamwo
+                                để họ nhập ở đó. Mã hết hạn sau 30 phút.
                             </p>
                             <Button className="w-full" disabled={syncBusy} onClick={() => mintCode('export')}>
-                                Send this class → Teamwo
+                                <ArrowUpRight /> Gửi lớp này sang Teamwo
                             </Button>
                             <Button className="w-full" variant="outline" disabled={syncBusy} onClick={() => mintCode('import')}>
-                                Receive a Teamwo group → this class
+                                <ArrowDownLeft /> Nhận một nhóm từ Teamwo vào lớp này
                             </Button>
                             <p className="text-xs text-slate-500">
-                                Mentors don’t present, so a mentor coming from Teamwo is stored as a class note,
-                                not as a student.
+                                Người hướng dẫn (mentor) không thuyết trình, nên mentor từ Teamwo được lưu vào ghi chú của lớp
+                                chứ không thành sinh viên.
                             </p>
-                            {syncErr && <p className="text-sm text-red-600">{syncErr}</p>}
+                            {syncErr && (
+                                <div role="alert" className="rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700">
+                                    {syncErr}
+                                </div>
+                            )}
                         </div>
                     ) : (
-                        <div className="py-2 space-y-3">
-                            <Label>Confirmation code</Label>
+                        <div className="space-y-3 py-2">
+                            <p className="text-sm font-medium text-slate-800">Mã xác nhận</p>
                             <div className="flex items-center gap-2">
-                                <code className="flex-1 rounded-md bg-slate-100 px-3 py-2 text-lg font-bold tracking-widest">
+                                <code className="flex-1 break-all rounded-lg bg-blue-50 px-3 py-2 font-mono text-lg font-bold tracking-widest text-blue-900 ring-1 ring-inset ring-blue-100">
                                     {syncCode.code}
                                 </code>
                                 <Button
                                     variant="outline"
-                                    size="sm"
+                                    size="icon"
+                                    title={copied ? 'Đã sao chép' : 'Sao chép mã'}
+                                    aria-label={copied ? 'Đã sao chép' : 'Sao chép mã'}
                                     onClick={() => {
                                         navigator.clipboard?.writeText(syncCode.code);
                                         setCopied(true);
@@ -248,14 +286,14 @@ export default function ClassesPage() {
                             </div>
                             <p className="text-sm text-slate-600">
                                 {syncCode.kind === 'export'
-                                    ? 'In Teamwo, choose “Nhập lớp từ Presentation” and enter this code.'
-                                    : 'In Teamwo, choose “Gửi nhóm sang Presentation” and enter this code.'}
-                                {' '}Single use · expires in {syncCode.minutes} minutes.
+                                    ? 'Trong Teamwo, chọn “Nhập lớp từ Presentation” rồi nhập mã này.'
+                                    : 'Trong Teamwo, chọn “Gửi nhóm sang Presentation” rồi nhập mã này.'}
+                                {' '}Mã chỉ dùng một lần · hết hạn sau {syncCode.minutes} phút.
                             </p>
                         </div>
                     )}
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setSyncClass(null)}>Close</Button>
+                        <Button variant="outline" onClick={() => setSyncClass(null)}>Đóng</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
@@ -264,22 +302,23 @@ export default function ClassesPage() {
             <Dialog open={!!editingClass} onOpenChange={(open) => !open && setEditingClass(null)}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Edit Class Name</DialogTitle>
+                        <DialogTitle>Đổi tên lớp học</DialogTitle>
                     </DialogHeader>
-                    <div className="py-4">
-                        <Label>Class Name</Label>
+                    <div className="space-y-1.5 py-2">
+                        <Label htmlFor="edit-class-name">Tên lớp học</Label>
                         <Input
+                            id="edit-class-name"
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
-                            placeholder="e.g. CS101 - Intro to AI"
+                            placeholder="Ví dụ: CS101 - Nhập môn AI"
                         />
                     </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setEditingClass(null)}>Cancel</Button>
-                        <Button onClick={handleUpdateClass}>Save Changes</Button>
+                    <DialogFooter className="gap-2 sm:space-x-0">
+                        <Button variant="outline" onClick={() => setEditingClass(null)}>Hủy</Button>
+                        <Button onClick={handleUpdateClass}>Lưu</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-        </div>
+        </>
     );
 }

@@ -3,9 +3,12 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession, signOut } from 'next-auth/react'
+import { KeyRound, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { AuthCard } from '@/components/app/AuthCard'
+import { LoadingState } from '@/components/app/LoadingState'
 
 export default function CompleteProfilePage() {
   const { data: session, status } = useSession()
@@ -61,53 +64,57 @@ export default function CompleteProfilePage() {
   }
 
   if (status === 'loading') {
-    return null
+    return <LoadingState fullPage />
   }
 
+  // The old form also asked for a username nothing could sign in with.
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <div className="max-w-md w-full space-y-6 bg-white p-6 rounded-lg shadow">
-        <h1 className="text-2xl font-bold text-center">Đặt mật khẩu</h1>
-        <p className="text-sm text-gray-600 text-center">
-          Đặt mật khẩu để đăng nhập bằng email {session?.user?.email ? <b>{session.user.email}</b> : null} (cả ở Teamwo),
-          ngoài Google/Microsoft. {/* The old form also asked for a username nothing could sign in with. */}
-        </p>
+    <AuthCard
+      icon={KeyRound}
+      title="Đặt mật khẩu"
+      description={
+        <>
+          Đặt mật khẩu để đăng nhập bằng email{' '}
+          {session?.user?.email ? <b className="break-all text-slate-800">{session.user.email}</b> : null} (cả ở Teamwo),
+          ngoài Google/Microsoft.
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="password">Mật khẩu</Label>
+          <Input
+            id="password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            minLength={8}
+            placeholder="Ít nhất 8 ký tự"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="confirmPassword">Nhập lại mật khẩu</Label>
+          <Input
+            id="confirmPassword"
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            required
+            minLength={8}
+          />
+        </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <Label htmlFor="password">Mật khẩu</Label>
-            <Input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={8}
-            />
+        {error && (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700">
+            {error}
           </div>
-          <div>
-            <Label htmlFor="confirmPassword">Nhập lại mật khẩu</Label>
-            <Input
-              id="confirmPassword"
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              minLength={8}
-            />
-          </div>
+        )}
 
-          {error && (
-            <p className="text-sm text-red-600">{error}</p>
-          )}
-
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? 'Đang lưu…' : 'Lưu và tiếp tục'}
-          </Button>
-        </form>
-      </div>
-    </div>
+        <Button type="submit" className="w-full" disabled={loading}>
+          {loading ? (<><Loader2 className="animate-spin" />Đang lưu…</>) : 'Lưu và tiếp tục'}
+        </Button>
+      </form>
+    </AuthCard>
   )
 }
-
-

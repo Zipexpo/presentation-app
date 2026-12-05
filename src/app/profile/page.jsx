@@ -5,12 +5,21 @@ import { connectToDB } from '@/lib/db';
 import User from '@/models/User';
 import AccountLinker from './AccountLinker';
 import { linkedLogins, hasOwnPassword } from '@/lib/activation';
-import { User as UserIcon, Mail, ShieldAlert } from 'lucide-react';
+import { User as UserIcon, Mail, ShieldAlert, Link2 } from 'lucide-react';
+import { PageHeader } from '@/components/app/PageHeader';
+import { Panel } from '@/components/app/Panel';
 
 const FLASH = {
     activated: () => ({ ok: true, text: 'Đã kích hoạt tài khoản. Từ giờ đăng nhập bằng nút “Google” với tài khoản vừa chọn. Muốn đổi sang tài khoản Google khác: bấm “Liên kết tài khoản Google khác”, rồi gỡ tài khoản cũ.' }),
     linked: (p) => ({ ok: true, text: `Đã liên kết ${p === 'azure-ad' || p === 'microsoft' ? 'Microsoft' : 'Google'}. Từ giờ có thể đăng nhập bằng tài khoản đó.` }),
     AccountAlreadyLinked: () => ({ ok: false, text: 'Tài khoản Google/Microsoft này đã liên kết với một người dùng khác.' }),
+};
+
+/** How the role stored on the account is shown; the stored value stays as it is. */
+const ROLE_LABEL = { admin: 'Quản trị viên', teacher: 'Giảng viên', student: 'Sinh viên' };
+const ROLE_PILL = {
+    admin: 'bg-red-50 text-red-700 ring-red-200',
+    teacher: 'bg-amber-50 text-amber-700 ring-amber-200',
 };
 
 export default async function ProfilePage({ searchParams }) {
@@ -39,89 +48,74 @@ export default async function ProfilePage({ searchParams }) {
     const providers = authOptions.providers.filter((p) => p.type === 'oauth').map((p) => p.id);
 
     return (
-        <div className="min-h-screen bg-slate-50 py-12">
-            <div className="max-w-4xl mx-auto px-6">
-                <div className="mb-10">
-                    <h1 className="text-4xl font-extrabold text-slate-800 tracking-tight">Your Profile</h1>
-                    <p className="text-slate-500 mt-2 text-lg">Manage your personal information and login methods.</p>
+        <>
+            <PageHeader title="Hồ sơ" description="Thông tin cá nhân và các cách đăng nhập vào tài khoản của bạn." />
+
+            {flash && (
+                <div
+                    role={flash.ok ? 'status' : 'alert'}
+                    className={`mb-6 rounded-xl border px-4 py-3 text-sm ${flash.ok ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800' : 'border-red-200 bg-red-50/80 text-red-700'}`}
+                >
+                    {flash.text}
                 </div>
+            )}
 
-                {flash && (
-                    <div className={`mb-6 rounded-xl border px-4 py-3 text-sm ${flash.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-700'}`}>
-                        {flash.text}
-                    </div>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                    {/* Left Column: Personal Info */}
-                    <div className="md:col-span-1 space-y-6">
-                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-                            <div className="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-600 mb-6">
-                                <UserIcon className="w-8 h-8" />
-                            </div>
-                            
-                            <h2 className="text-xl font-bold text-slate-800 mb-4">Personal Details</h2>
-                            
-                            <div className="space-y-4">
-                                <div>
-                                    <label className="text-xs font-semibold text-slate-400 tracking-wider uppercase">Full Name</label>
-                                    <p className="font-medium text-slate-800">{user.name || 'Not provided'}</p>
-                                </div>
-                                
-                                <div>
-                                    <label className="text-xs font-semibold text-slate-400 tracking-wider uppercase flex items-center gap-1">
-                                        <Mail className="w-3 h-3" /> Email Address
-                                    </label>
-                                    <p className="font-medium text-slate-800 break-all">{user.email}</p>
-                                </div>
-
-                                <div>
-                                    <label className="text-xs font-semibold text-slate-400 tracking-wider uppercase">Role</label>
-                                    <p className="font-medium text-slate-800 capitalize">
-                                        <span className={`inline-block px-2 py-1 rounded-md text-sm ${
-                                            user.role === 'admin' ? 'bg-red-100 text-red-700' :
-                                            user.role === 'teacher' ? 'bg-amber-100 text-amber-700' :
-                                            'bg-emerald-100 text-emerald-700'
-                                        }`}>
-                                            {user.role}
-                                        </span>
-                                    </p>
-                                </div>
-
-                                {user.studentId && (
-                                    <div>
-                                        <label className="text-xs font-semibold text-slate-400 tracking-wider uppercase">Student/Staff ID</label>
-                                        <p className="font-medium text-slate-800">{user.studentId}</p>
-                                    </div>
-                                )}
-                            </div>
+            <div className="grid items-start gap-6 xl:grid-cols-3">
+                <Panel title="Thông tin tài khoản" icon={UserIcon}>
+                    <dl className="space-y-4 text-sm">
+                        <div>
+                            <dt className="text-xs font-medium text-slate-500">Họ và tên</dt>
+                            <dd className="mt-1 font-medium text-slate-900">{user.name || 'Chưa cập nhật'}</dd>
                         </div>
-                    </div>
 
-                    {/* Right Column: Account Linking */}
-                    <div className="md:col-span-2">
-                        <div className="bg-white p-6 md:p-8 rounded-2xl shadow-sm border border-slate-200">
-                            <h2 className="text-2xl font-bold text-slate-800 mb-2">Tài khoản đăng nhập</h2>
-                            <p className="text-slate-500 mb-8">
-                                Mỗi tài khoản Google liên kết ở đây đều đăng nhập thẳng vào hồ sơ này, không cần mật khẩu.
-                                Muốn đổi tài khoản: liên kết tài khoản mới trước, rồi gỡ tài khoản cũ.
+                        <div>
+                            <dt className="flex items-center gap-1 text-xs font-medium text-slate-500">
+                                <Mail className="h-3 w-3" /> Email
+                            </dt>
+                            <dd className="mt-1 break-all font-medium text-slate-900">{user.email}</dd>
+                        </div>
+
+                        <div>
+                            <dt className="text-xs font-medium text-slate-500">Vai trò</dt>
+                            <dd className="mt-1">
+                                <span
+                                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${
+                                        ROLE_PILL[user.role] || 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                                    }`}
+                                >
+                                    {ROLE_LABEL[user.role] ?? user.role}
+                                </span>
+                            </dd>
+                        </div>
+
+                        {user.studentId && (
+                            <div>
+                                <dt className="text-xs font-medium text-slate-500">MSSV / Mã cán bộ</dt>
+                                <dd className="mt-1 font-medium text-slate-900">{user.studentId}</dd>
+                            </div>
+                        )}
+                    </dl>
+                </Panel>
+
+                <Panel
+                    className="xl:col-span-2"
+                    title="Tài khoản đăng nhập"
+                    description="Mỗi tài khoản Google liên kết ở đây đều đăng nhập thẳng vào hồ sơ này, không cần mật khẩu. Muốn đổi tài khoản: liên kết tài khoản mới trước, rồi gỡ tài khoản cũ."
+                    icon={Link2}
+                >
+                    <AccountLinker accounts={accounts} hasPassword={hasOwnPassword(user)} providers={providers} />
+
+                    <div className="mt-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/80 p-4">
+                        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                        <div>
+                            <h3 className="text-sm font-semibold text-amber-800">Lưu ý bảo mật</h3>
+                            <p className="mt-1 text-sm text-amber-700">
+                                Chỉ liên kết tài khoản của chính bạn. Nếu thấy một tài khoản lạ trong danh sách, gỡ nó và báo giảng viên.
                             </p>
-
-                            <AccountLinker accounts={accounts} hasPassword={hasOwnPassword(user)} providers={providers} />
-
-                            <div className="mt-8 p-4 bg-amber-50 rounded-xl border border-amber-200 flex gap-4 items-start">
-                                <ShieldAlert className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
-                                <div>
-                                    <h4 className="font-semibold text-amber-800 text-sm">Lưu ý bảo mật</h4>
-                                    <p className="text-sm text-amber-700 mt-1">
-                                        Chỉ liên kết tài khoản của chính bạn. Nếu thấy một tài khoản lạ trong danh sách, gỡ nó và báo giảng viên.
-                                    </p>
-                                </div>
-                            </div>
                         </div>
                     </div>
-                </div>
+                </Panel>
             </div>
-        </div>
+        </>
     );
 }

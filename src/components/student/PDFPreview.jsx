@@ -10,7 +10,17 @@ import { cn, getEmbedUrl } from '@/lib/utils';
 // Configure worker to load from CDN to avoid build issues
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
-export default function PDFPreview({ url, className }) {
+// Text shown by the preview. English by default, which is what the presenter screen shows; the
+// student's submission form passes Vietnamese labels.
+const DEFAULT_LABELS = {
+    openOriginal: 'Open Original',
+    loadFailed: 'Failed to load PDF',
+    openDirect: 'Open direct link instead',
+    pageOf: (total) => `Page 1 of ${total}`,
+};
+
+export default function PDFPreview({ url, className, labels }) {
+    const t = { ...DEFAULT_LABELS, ...labels };
     const [numPages, setNumPages] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -56,7 +66,7 @@ export default function PDFPreview({ url, className }) {
                 />
                 <div className="absolute bottom-2 right-2 z-10">
                     <a href={url} target="_blank" rel="noopener noreferrer" className="bg-white/90 text-xs px-2 py-1 rounded shadow text-blue-600 hover:text-blue-800 flex items-center gap-1">
-                        Open Original <Loader2 className="w-3 h-3 opacity-0" /> {/* Spacer */}
+                        {t.openOriginal} <Loader2 className="w-3 h-3 opacity-0" /> {/* Spacer */}
                     </a>
                 </div>
             </div>
@@ -73,10 +83,10 @@ export default function PDFPreview({ url, className }) {
 
             {error && (
                 <div className="flex flex-col items-center justify-center h-full text-red-500 p-4 text-center">
-                    <p className="font-semibold">Failed to load PDF</p>
+                    <p className="font-semibold">{t.loadFailed}</p>
                     <p className="text-sm mt-1 mb-4">{error}</p>
                     <a href={url} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline text-sm hover:text-blue-800">
-                        Open direct link instead
+                        {t.openDirect}
                     </a>
                 </div>
             )}
@@ -103,7 +113,7 @@ export default function PDFPreview({ url, className }) {
 
             {!loading && !error && numPages && (
                 <div className="text-sm text-gray-500 mt-2">
-                    Page 1 of {numPages}
+                    {t.pageOf(numPages)}
                 </div>
             )}
         </div>

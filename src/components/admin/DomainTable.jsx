@@ -1,38 +1,54 @@
 'use client'
 
+import { Globe2 } from 'lucide-react'
+import { EmptyState } from '@/components/app/EmptyState'
+import { LoadingState } from '@/components/app/LoadingState'
+
+const ROLE_LABEL = { student: 'Sinh viên', teacher: 'Giảng viên', admin: 'Quản trị viên' }
+const ROLE_PILL = {
+  teacher: 'bg-blue-50 text-blue-700 ring-blue-200',
+  student: 'bg-slate-50 text-slate-700 ring-slate-200',
+}
+
 export function DomainTable({ domains, loading }) {
   if (loading) {
-    return <p className="text-sm text-gray-500">Loading domains...</p>
+    return <LoadingState label="Đang tải tên miền…" />
   }
 
   if (!domains?.length) {
-    return <p className="text-sm text-gray-500">No domains configured yet.</p>
+    return (
+      <div className="p-5 sm:p-6">
+        <EmptyState icon={Globe2} title="Chưa có tên miền nào" description="Tên miền bạn thêm sẽ hiển thị ở đây." />
+      </div>
+    )
   }
 
   return (
-    <div className="overflow-x-auto border rounded-md">
-      <table className="min-w-full divide-y divide-gray-200 text-sm">
-        <thead className="bg-gray-50">
+    <div className="overflow-x-auto">
+      <table className="ui-table">
+        <thead>
           <tr>
-            <th className="px-3 py-2 text-left font-medium text-gray-700">
-              Domain
-            </th>
-            <th className="px-3 py-2 text-left font-medium text-gray-700">
-              Role
-            </th>
-            <th className="px-3 py-2 text-left font-medium text-gray-700">
-              Requires Verification
-            </th>
+            <th>Tên miền</th>
+            <th>Vai trò</th>
+            <th>Yêu cầu xác nhận email</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-100 bg-white">
+        <tbody>
           {domains.map((d) => (
             <tr key={d._id}>
-              <td className="px-3 py-2">{d.domain}</td>
-              <td className="px-3 py-2">{d.role}</td>
-              <td className="px-3 py-2">
-                {d.requiresVerification ? 'Yes' : 'No'}
+              <td>
+                <span className="font-medium text-slate-900">{d.domain}</span>
               </td>
+              <td>
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${
+                    ROLE_PILL[d.role] ?? 'bg-slate-50 text-slate-700 ring-slate-200'
+                  }`}
+                >
+                  {ROLE_LABEL[d.role] ?? d.role}
+                </span>
+              </td>
+              <td>{d.requiresVerification ? 'Có' : 'Không'}</td>
             </tr>
           ))}
         </tbody>
@@ -40,5 +56,3 @@ export function DomainTable({ domains, loading }) {
     </div>
   )
 }
-
-

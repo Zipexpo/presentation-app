@@ -3,7 +3,6 @@ import {
     Body,
     Container,
     Head,
-    Heading,
     Html,
     Preview,
     Text,
@@ -12,26 +11,26 @@ import {
 } from '@react-email/components';
 
 export const PasswordChangedEmail = ({ name, email }) => (
-    <Html>
+    <Html lang="vi">
         <Head />
-        <Preview>Your password has been changed</Preview>
+        <Preview>Mật khẩu PresentX của bạn vừa được đổi</Preview>
         <Body style={main}>
             <Container style={container}>
-                <Heading style={h1}>Password Changed</Heading>
+                <Text style={h1}>Đã đổi mật khẩu</Text>
                 <Text style={text}>
-                    Hello {name},
+                    Chào {name || 'bạn'},
                 </Text>
                 <Text style={text}>
-                    The password for your account associated with <strong>{email}</strong> has been successfully changed.
+                    Mật khẩu của tài khoản PresentX gắn với email <strong>{email}</strong> vừa được đổi thành công.
                 </Text>
                 <Section style={box}>
                     <Text style={paragraph}>
-                        If you did not make this change, please contact your administrator immediately.
+                        Nếu bạn không thực hiện thay đổi này, hãy liên hệ quản trị viên ngay.
                     </Text>
                 </Section>
                 <Hr style={hr} />
                 <Text style={footer}>
-                    Presentation App System
+                    Hệ thống PresentX
                 </Text>
             </Container>
         </Body>
@@ -42,43 +41,41 @@ export default PasswordChangedEmail;
 
 const main = {
     backgroundColor: '#ffffff',
-    fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Ubuntu,sans-serif',
+    fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen-Sans,Ubuntu,Cantarell,"Helvetica Neue",sans-serif',
 };
 
 const container = {
-    backgroundColor: '#ffffff',
     margin: '0 auto',
     padding: '20px 0 48px',
-    marginBottom: '64px',
 };
 
 const h1 = {
-    color: '#333',
     fontSize: '24px',
-    fontWeight: 'bold',
-    textAlign: 'center',
-    margin: '30px 0',
+    lineHeight: '1.3',
+    fontWeight: '700',
+    color: '#484848',
 };
 
 const text = {
-    color: '#333',
     fontSize: '16px',
-    lineHeight: '26px',
+    lineHeight: '1.4',
+    color: '#484848',
+    margin: '16px 0',
 };
 
 const box = {
-    padding: '15px',
-    backgroundColor: '#fff0f0',
-    borderRadius: '4px',
+    padding: '16px',
+    backgroundColor: '#fef2f2',
+    borderRadius: '6px',
     margin: '24px 0',
-    border: '1px solid #ffe0e0',
+    border: '1px solid #fecaca',
 };
 
 const paragraph = {
-    fontSize: '14px',
-    lineHeight: '24px',
+    fontSize: '15px',
+    lineHeight: '1.5',
     margin: '0',
-    color: '#d32f2f',
+    color: '#b91c1c',
 };
 
 const hr = {
@@ -87,6 +84,8 @@ const hr = {
 };
 
 const footer = {
-    color: '#8898aa',
-    fontSize: '12px',
+    fontSize: '13px',
+    lineHeight: '1.4',
+    color: '#8a8a8a',
+    margin: '16px 0',
 };

@@ -5,20 +5,60 @@ import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Key, Plus, Trash2, Copy, Check, Eye, AlertTriangle, FileText, ShieldCheck } from 'lucide-react';
+import { Label } from '@/components/ui/label';
+import { Key, Plus, Trash2, Copy, Check, AlertTriangle, FileText, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import Link from 'next/link';
+import { PageHeader } from '@/components/app/PageHeader';
+import { Panel } from '@/components/app/Panel';
+import { EmptyState } from '@/components/app/EmptyState';
+import { LoadingState } from '@/components/app/LoadingState';
 
 /** Mirrors ApiKey.ALL_SCOPES (models/ApiKey.js) — keep the two in step. */
 const SCOPES = [
-    { id: 'users:read', label: 'Read accounts', hint: 'GET /api/external/users' },
-    { id: 'users:write', label: 'Create / update accounts', hint: 'POST + PUT /api/external/users' },
-    { id: 'users:delete', label: 'Delete accounts', hint: 'DELETE — permanent, grant sparingly' },
-    { id: 'auth:login', label: 'Verify passwords (SSO)', hint: 'POST /api/external/auth/login' },
-    { id: 'auth:register', label: 'Sign up new accounts', hint: 'Teamwo sign-up form — the emailed link still activates it' },
-    { id: 'sync:class', label: 'Sync groups', hint: 'Still needs a per-class confirmation code' },
+    { id: 'users:read', label: 'Xem tài khoản', hint: 'GET /api/external/users' },
+    { id: 'users:write', label: 'Tạo / cập nhật tài khoản', hint: 'POST + PUT /api/external/users' },
+    { id: 'users:delete', label: 'Xóa tài khoản', hint: 'DELETE — xóa vĩnh viễn, chỉ cấp khi thật cần' },
+    { id: 'auth:login', label: 'Xác thực mật khẩu (SSO)', hint: 'POST /api/external/auth/login' },
+    { id: 'auth:register', label: 'Đăng ký tài khoản mới', hint: 'Biểu mẫu đăng ký của Teamwo — tài khoản vẫn được kích hoạt qua liên kết gửi trong email' },
+    { id: 'sync:class', label: 'Đồng bộ nhóm', hint: 'Vẫn cần mã xác nhận riêng cho từng lớp' },
 ];
 const DEFAULT_SCOPES = ['users:read', 'auth:login', 'sync:class'];
+
+const PILL = 'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset';
+
+/** Tooltip for a scope pill: the Vietnamese description and what it unlocks. */
+const scopeTitle = (id) => {
+    const s = SCOPES.find((x) => x.id === id);
+    return s ? `${s.label} — ${s.hint}` : undefined;
+};
+
+/** The scope checklist shared by the create and edit dialogs. */
+function ScopeOptions({ isChecked, onToggle }) {
+    return (
+        <div className="space-y-1 rounded-xl border border-slate-200 bg-slate-50 p-2">
+            {SCOPES.map((s) => (
+                <label key={s.id} className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-white">
+                    <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
+                        checked={isChecked(s.id)}
+                        onChange={() => onToggle(s.id)}
+                    />
+                    <span className="min-w-0">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className={`font-medium ${s.id === 'users:delete' ? 'text-red-600' : 'text-slate-800'}`}>
+                                {s.label}
+                            </span>
+                            <code className="rounded bg-slate-200/70 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">{s.id}</code>
+                        </span>
+                        <span className="mt-0.5 block text-xs text-slate-500">{s.hint}</span>
+                    </span>
+                </label>
+            ))}
+        </div>
+    );
+}
 
 export default function ApiKeysPage() {
     const { data: session, status } = useSession();
@@ -27,7 +67,7 @@ export default function ApiKeysPage() {
     const [keys, setKeys] = useState([]);
     const [loading, setLoading] = useState(true);
     const [generating, setGenerating] = useState(false);
-    
+
     // UI State
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [newKeyName, setNewKeyName] = useState('');
@@ -52,14 +92,14 @@ export default function ApiKeysPage() {
                 setEditingKey(null);
             } else {
                 const data = await res.json().catch(() => ({}));
-                alert(data.error || 'Failed to update scopes.');
+                alert(data.error || 'Không cập nhật được quyền. Vui lòng thử lại.');
             }
         } catch (error) {
             console.error(error);
-            alert('Network error updating scopes.');
+            alert('Lỗi kết nối khi cập nhật quyền. Vui lòng thử lại.');
         }
     };
-    
+
     const [feedback, setFeedback] = useState({ isOpen: false, type: '', title: '', message: '' });
 
     useEffect(() => {
@@ -108,18 +148,18 @@ export default function ApiKeysPage() {
                 setNewKeyScopes(DEFAULT_SCOPES);
                 setShowCreateModal(false);
             } else {
-                alert('Failed to generate key.');
+                alert('Không tạo được API key. Vui lòng thử lại.');
             }
         } catch (error) {
             console.error(error);
-            alert('Network error generating key.');
+            alert('Lỗi kết nối khi tạo API key. Vui lòng thử lại.');
         } finally {
             setGenerating(false);
         }
     };
 
     const handleRevokeKey = async (id) => {
-        if (!window.confirm('Are you absolutely sure you want to revoke this API Key? Applications using it will immediately lose access.')) {
+        if (!window.confirm('Bạn có chắc muốn thu hồi API key này? Các ứng dụng đang dùng key sẽ mất quyền truy cập ngay lập tức.')) {
             return;
         }
 
@@ -128,11 +168,11 @@ export default function ApiKeysPage() {
             if (res.ok) {
                 setKeys(keys.filter(k => k._id !== id));
             } else {
-                alert('Failed to revoke key.');
+                alert('Không thu hồi được API key. Vui lòng thử lại.');
             }
         } catch (error) {
             console.error(error);
-            alert('Network error revoking key.');
+            alert('Lỗi kết nối khi thu hồi API key. Vui lòng thử lại.');
         }
     };
 
@@ -144,218 +184,218 @@ export default function ApiKeysPage() {
     };
 
     if (loading) {
-        return <div className="p-8 flex items-center justify-center text-slate-500">Loading API Keys...</div>;
+        return <LoadingState fullPage label="Đang tải API key…" />;
     }
 
     return (
-        <div className="p-8 max-w-6xl mx-auto">
-            <div className="flex justify-between items-center mb-8">
-                <div>
-                    <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-                        <Key className="w-8 h-8 text-indigo-500" />
-                        API Keys
-                    </h1>
-                    <p className="text-slate-500 mt-2">Manage external application access to your Presentation App API.</p>
-                </div>
-                <div className="flex gap-3">
-                    <Link href="/admin/api-docs">
-                        <Button variant="outline" className="gap-2 text-slate-700 bg-white">
-                            <FileText className="w-4 h-4" /> View API Docs
+        <>
+            <PageHeader
+                title="API key"
+                description="Quản lý quyền truy cập API của PresentX cho các ứng dụng bên ngoài."
+                actions={
+                    <>
+                        <Button variant="outline" asChild>
+                            <Link href="/admin/api-docs">
+                                <FileText /> Xem tài liệu API
+                            </Link>
                         </Button>
-                    </Link>
-                    <Button onClick={() => setShowCreateModal(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white gap-2">
-                        <Plus className="w-4 h-4" /> Generate New Key
-                    </Button>
-                </div>
-            </div>
+                        <Button onClick={() => setShowCreateModal(true)}>
+                            <Plus /> Tạo API key
+                        </Button>
+                    </>
+                }
+            />
 
             {/* Generated Key Modal (CRITICAL: Show only once) */}
             <Dialog open={!!generatedKey} onOpenChange={(open) => {
-                if (!open && window.confirm("Have you copied your API Key? You will NOT be able to see it again!")) {
+                if (!open && window.confirm('Bạn đã sao chép API key chưa? Sau khi đóng, bạn sẽ không xem lại được key này.')) {
                     setGeneratedKey(null);
                 }
             }}>
-                <DialogContent className="max-w-md sm:max-w-lg bg-white border-none shadow-2xl">
+                <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto sm:max-w-lg">
                     <DialogHeader>
-                        <DialogTitle className="text-2xl font-bold flex items-center gap-2 text-green-600">
-                            <Check className="w-6 h-6" /> Key Generated!
+                        <DialogTitle className="flex items-center gap-2 text-xl text-emerald-700">
+                            <Check className="h-5 w-5" /> Đã tạo API key
                         </DialogTitle>
-                        <DialogDescription className="text-slate-600 pt-2 text-base">
-                            Please copy your new API key for <strong>{generatedKey?.name}</strong>. 
-                            <br/><br/>
-                            <strong className="text-red-500 flex items-center gap-2">
-                                <AlertTriangle className="w-4 h-4"/> 
-                                Save it now! You won&apos;t be able to view it again.
-                            </strong>
+                        <DialogDescription className="pt-1 text-slate-600">
+                            Hãy sao chép API key mới của <strong className="text-slate-900">{generatedKey?.name}</strong>.
+                            <span className="mt-3 flex items-center gap-2 font-semibold text-red-600">
+                                <AlertTriangle className="h-4 w-4 shrink-0" />
+                                Lưu lại ngay: bạn sẽ không xem lại được key này.
+                            </span>
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl my-4 text-center">
-                        <code className="text-lg font-mono text-slate-800 tracking-wider break-all">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+                        <code className="break-all font-mono text-base tracking-wider text-slate-800">
                             {generatedKey?.raw}
                         </code>
                         <div className="mt-4 flex justify-center">
-                             <Button onClick={copyToClipboard} variant="outline" className={`gap-2 ${copied ? 'bg-green-50 text-green-600 border-green-200' : ''}`}>
-                                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                                {copied ? 'Copied to Clipboard!' : 'Copy Key'}
+                            <Button
+                                onClick={copyToClipboard}
+                                variant="outline"
+                                className={copied ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-700' : ''}
+                            >
+                                {copied ? <Check /> : <Copy />}
+                                {copied ? 'Đã sao chép' : 'Sao chép'}
                             </Button>
                         </div>
                     </div>
 
-                    <div className="flex justify-end gap-2 mt-2">
-                        <Button 
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white" 
+                    <div className="flex justify-end">
+                        <Button
                             onClick={() => {
-                                if (window.confirm("I have securely saved this API key.")) {
+                                if (window.confirm('Xác nhận bạn đã lưu API key này ở nơi an toàn?')) {
                                     setGeneratedKey(null);
                                 }
                             }}
                         >
-                            I&apos;ve Saved My Key
+                            Tôi đã lưu key
                         </Button>
                     </div>
                 </DialogContent>
             </Dialog>
 
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <table className="w-full text-left border-collapse">
-                    <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 text-sm">
-                            <th className="p-4 font-semibold">Name</th>
-                            <th className="p-4 font-semibold">Prefix</th>
-                            <th className="p-4 font-semibold">Scopes</th>
-                            <th className="p-4 font-semibold">Created</th>
-                            <th className="p-4 font-semibold text-right">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700">
-                        {keys.length === 0 ? (
-                            <tr>
-                                <td colSpan={5} className="p-8 text-center text-slate-500 italic">
-                                    No API Keys generated yet.
-                                </td>
-                            </tr>
-                        ) : (
-                            keys.map((k) => (
-                                <tr key={k._id} className="hover:bg-slate-50/50 transition-colors">
-                                    <td className="p-4 font-medium text-slate-800 flex items-center gap-3">
-                                        <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-500">
-                                            <Key className="w-4 h-4" />
-                                        </div>
-                                        {k.name}
-                                    </td>
-                                    <td className="p-4 font-mono text-sm text-slate-500">
-                                        {k.prefix}••••••••
-                                    </td>
-                                    <td className="p-4">
-                                        {!k.scopes || k.scopes.length === 0 ? (
-                                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 border border-amber-200">
-                                                <AlertTriangle className="w-3 h-3" /> Full access (legacy)
-                                            </span>
-                                        ) : (
-                                            <span className="flex flex-wrap gap-1">
-                                                {k.scopes.map((s) => (
-                                                    <span
-                                                        key={s}
-                                                        title={SCOPES.find((x) => x.id === s)?.hint}
-                                                        className={`rounded-full px-2 py-0.5 text-xs font-mono border ${
-                                                            s === 'users:delete'
-                                                                ? 'bg-red-50 text-red-600 border-red-200'
-                                                                : 'bg-slate-100 text-slate-600 border-slate-200'
-                                                        }`}
-                                                    >
-                                                        {s}
-                                                    </span>
-                                                ))}
-                                            </span>
-                                        )}
-                                    </td>
-                                    <td className="p-4 text-sm text-slate-500">
-                                        {new Date(k.createdAt).toLocaleDateString()}
-                                    </td>
-                                    <td className="p-4 text-right whitespace-nowrap">
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() => setEditingKey({ _id: k._id, name: k.name, scopes: k.scopes ?? [] })}
-                                            className="text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 gap-2"
-                                        >
-                                            <ShieldCheck className="w-4 h-4" /> Scopes
-                                        </Button>
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() => handleRevokeKey(k._id)}
-                                            className="text-red-500 hover:text-red-700 hover:bg-red-50 gap-2"
-                                        >
-                                            <Trash2 className="w-4 h-4" /> Revoke
-                                        </Button>
-                                    </td>
+            <Panel
+                title="Danh sách API key"
+                description={keys.length ? `${keys.length} API key` : undefined}
+                icon={Key}
+                padded={false}
+            >
+                {keys.length === 0 ? (
+                    <div className="p-5 sm:p-6">
+                        <EmptyState
+                            icon={Key}
+                            title="Chưa có API key nào"
+                            description="Tạo API key để ứng dụng bên ngoài truy cập API của PresentX."
+                            action={
+                                <Button onClick={() => setShowCreateModal(true)}>
+                                    <Plus /> Tạo API key
+                                </Button>
+                            }
+                        />
+                    </div>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="ui-table">
+                            <thead>
+                                <tr>
+                                    <th>Tên</th>
+                                    <th>Tiền tố</th>
+                                    <th>Quyền</th>
+                                    <th>Ngày tạo</th>
+                                    <th className="text-right">Thao tác</th>
                                 </tr>
-                            ))
-                        )}
-                    </tbody>
-                </table>
-            </div>
+                            </thead>
+                            <tbody>
+                                {keys.map((k) => (
+                                    <tr key={k._id}>
+                                        <td>
+                                            <div className="flex items-center gap-3">
+                                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 ring-1 ring-blue-100">
+                                                    <Key className="h-4 w-4" />
+                                                </span>
+                                                <span className="font-medium text-slate-900">{k.name}</span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span className="whitespace-nowrap font-mono text-slate-500">{k.prefix}••••••••</span>
+                                        </td>
+                                        <td>
+                                            {!k.scopes || k.scopes.length === 0 ? (
+                                                <span className={`${PILL} whitespace-nowrap bg-amber-50 text-amber-700 ring-amber-200`}>
+                                                    <AlertTriangle className="h-3 w-3" /> Toàn quyền (kiểu cũ)
+                                                </span>
+                                            ) : (
+                                                <span className="flex flex-wrap gap-1">
+                                                    {k.scopes.map((s) => (
+                                                        <span
+                                                            key={s}
+                                                            title={scopeTitle(s)}
+                                                            className={`rounded-full px-2 py-0.5 font-mono text-xs ring-1 ring-inset ${
+                                                                s === 'users:delete'
+                                                                    ? 'bg-red-50 text-red-700 ring-red-200'
+                                                                    : 'bg-slate-50 text-slate-600 ring-slate-200'
+                                                            }`}
+                                                        >
+                                                            {s}
+                                                        </span>
+                                                    ))}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className="whitespace-nowrap">
+                                            {new Date(k.createdAt).toLocaleDateString('vi-VN')}
+                                        </td>
+                                        <td>
+                                            <div className="flex justify-end gap-1">
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => setEditingKey({ _id: k._id, name: k.name, scopes: k.scopes ?? [] })}
+                                                >
+                                                    <ShieldCheck /> Quyền
+                                                </Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => handleRevokeKey(k._id)}
+                                                    className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                                                >
+                                                    <Trash2 /> Thu hồi
+                                                </Button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </Panel>
 
             {/* Create Modal */}
             <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
-                <DialogContent className="max-w-md sm:max-w-lg bg-white border-none shadow-2xl">
+                <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto sm:max-w-lg">
                     <DialogHeader>
-                        <DialogTitle className="text-2xl font-bold flex items-center gap-2">
-                            Generate API Key
-                        </DialogTitle>
-                        <DialogDescription className="text-slate-500 pt-2">
-                           Provide a descriptive name to identify the application using this key.
+                        <DialogTitle className="text-xl">Tạo API key</DialogTitle>
+                        <DialogDescription>
+                            Đặt tên dễ nhận biết cho ứng dụng sẽ dùng key này.
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={handleCreateKey} className="space-y-6 mt-4">
-                        <div className="space-y-2">
-                            <label className="text-sm font-semibold text-slate-700">Application Name</label>
+                    <form onSubmit={handleCreateKey} className="space-y-5">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="api-key-name">Tên ứng dụng</Label>
                             <Input
+                                id="api-key-name"
                                 value={newKeyName}
                                 onChange={(e) => setNewKeyName(e.target.value)}
-                                placeholder="e.g. Mobile App Frontend"
+                                placeholder="Ví dụ: Ứng dụng di động"
                                 required
                                 autoFocus
-                                className="bg-slate-50"
                             />
                         </div>
 
-                        <div className="space-y-2">
-                            <label className="text-sm font-semibold text-slate-700">Permissions</label>
+                        <fieldset className="space-y-1.5">
+                            <legend className="text-sm font-medium text-slate-900">Quyền</legend>
                             <p className="text-xs text-slate-500">
-                                Grant only what this integration needs. Teamwo needs{' '}
+                                Chỉ cấp những quyền ứng dụng này cần. Teamwo cần{' '}
                                 <code className="font-mono">auth:login</code>, <code className="font-mono">sync:class</code>
-                                {' '}and, for its sign-up form, <code className="font-mono">auth:register</code>.
+                                {' '}và, cho biểu mẫu đăng ký, <code className="font-mono">auth:register</code>.
                             </p>
-                            <div className="space-y-1.5 rounded-lg border border-slate-200 p-3 bg-slate-50">
-                                {SCOPES.map((s) => (
-                                    <label key={s.id} className="flex items-start gap-2 text-sm cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            className="mt-1"
-                                            checked={newKeyScopes.includes(s.id)}
-                                            onChange={() => setNewKeyScopes((cur) => toggleScope(cur, s.id))}
-                                        />
-                                        <span>
-                                            <span className={`font-medium ${s.id === 'users:delete' ? 'text-red-600' : 'text-slate-700'}`}>
-                                                {s.label}
-                                            </span>
-                                            <span className="block text-xs text-slate-500">{s.hint}</span>
-                                        </span>
-                                    </label>
-                                ))}
-                            </div>
-                        </div>
+                            <ScopeOptions
+                                isChecked={(id) => newKeyScopes.includes(id)}
+                                onToggle={(id) => setNewKeyScopes((cur) => toggleScope(cur, id))}
+                            />
+                        </fieldset>
 
-                        <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+                        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
                             <Button type="button" variant="ghost" onClick={() => setShowCreateModal(false)}>
-                                Cancel
+                                Hủy
                             </Button>
-                            <Button type="submit" disabled={generating || !newKeyName.trim() || newKeyScopes.length === 0} className="bg-indigo-600 hover:bg-indigo-700 text-white">
-                                {generating ? 'Generating...' : 'Generate Key'}
+                            <Button type="submit" disabled={generating || !newKeyName.trim() || newKeyScopes.length === 0}>
+                                {generating ? 'Đang tạo…' : 'Tạo API key'}
                             </Button>
                         </div>
                     </form>
@@ -364,54 +404,39 @@ export default function ApiKeysPage() {
 
             {/* Edit scopes — the only way to lock down a legacy full-access key */}
             <Dialog open={!!editingKey} onOpenChange={(open) => !open && setEditingKey(null)}>
-                <DialogContent className="max-w-md sm:max-w-lg bg-white border-none shadow-2xl">
+                <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto sm:max-w-lg">
                     <DialogHeader>
-                        <DialogTitle className="text-2xl font-bold flex items-center gap-2">
-                            <ShieldCheck className="w-6 h-6 text-indigo-500" /> Permissions
+                        <DialogTitle className="flex items-center gap-2 text-xl">
+                            <ShieldCheck className="h-5 w-5 text-blue-600" /> Quyền của API key
                         </DialogTitle>
-                        <DialogDescription className="text-slate-500 pt-2">
-                            What <strong>{editingKey?.name}</strong> is allowed to do. Takes effect immediately.
+                        <DialogDescription>
+                            Những việc <strong className="text-slate-900">{editingKey?.name}</strong> được phép làm. Thay đổi có hiệu lực ngay.
                         </DialogDescription>
                     </DialogHeader>
 
                     {editingKey?.scopes.length === 0 && (
-                        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
-                            This key has no scopes stored, so it currently has <strong>full access</strong>.
-                            Tick the ones it actually needs to lock it down.
+                        <p className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm text-amber-800">
+                            Key này chưa lưu quyền nào nên hiện đang có <strong>toàn quyền</strong>.
+                            Hãy chọn đúng những quyền nó cần để giới hạn lại.
                         </p>
                     )}
 
-                    <div className="space-y-1.5 rounded-lg border border-slate-200 p-3 bg-slate-50">
-                        {SCOPES.map((s) => (
-                            <label key={s.id} className="flex items-start gap-2 text-sm cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    className="mt-1"
-                                    checked={editingKey?.scopes.includes(s.id) ?? false}
-                                    onChange={() => setEditingKey((cur) => ({ ...cur, scopes: toggleScope(cur.scopes, s.id) }))}
-                                />
-                                <span>
-                                    <span className={`font-medium ${s.id === 'users:delete' ? 'text-red-600' : 'text-slate-700'}`}>
-                                        {s.label}
-                                    </span>
-                                    <span className="block text-xs text-slate-500">{s.hint}</span>
-                                </span>
-                            </label>
-                        ))}
-                    </div>
+                    <ScopeOptions
+                        isChecked={(id) => editingKey?.scopes.includes(id) ?? false}
+                        onToggle={(id) => setEditingKey((cur) => ({ ...cur, scopes: toggleScope(cur.scopes, id) }))}
+                    />
 
-                    <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-                        <Button type="button" variant="ghost" onClick={() => setEditingKey(null)}>Cancel</Button>
+                    <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
+                        <Button type="button" variant="ghost" onClick={() => setEditingKey(null)}>Hủy</Button>
                         <Button
                             onClick={saveScopes}
                             disabled={!editingKey || editingKey.scopes.length === 0}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white"
                         >
-                            Save permissions
+                            Lưu quyền
                         </Button>
                     </div>
                 </DialogContent>
             </Dialog>
-        </div>
+        </>
     );
 }

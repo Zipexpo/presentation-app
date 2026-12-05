@@ -18,12 +18,14 @@ export const dynamic = 'force-dynamic';
 const json = (status, body) =>
   NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const NOT_FOUND = 'Không tìm thấy người dùng.';
+// The access history names who acted, with their role as the app shows it.
+const ROLE_VI = { admin: 'quản trị viên', teacher: 'giảng viên', student: 'sinh viên' };
 
 /** Admins manage anyone; a teacher manages the students of their own classes. */
 async function loadManaged(params) {
   const session = await getServerSession(authOptions);
   const role = session?.user?.role;
-  if (role !== 'admin' && role !== 'teacher') return { error: json(403, { error: 'Forbidden' }) };
+  if (role !== 'admin' && role !== 'teacher') return { error: json(403, { error: 'Bạn không có quyền thực hiện thao tác này.' }) };
 
   const { id } = await params;
   if (!/^[a-f0-9]{24}$/i.test(String(id))) return { error: json(404, { error: NOT_FOUND }) };
@@ -52,7 +54,7 @@ export async function GET(request, { params }) {
       at: e.at,
       action: e.action,
       detail: e.detail || '',
-      by: e.by?.name ? `${e.by.name} (${e.by.role})` : null,
+      by: e.by?.name ? `${e.by.name} (${ROLE_VI[e.by.role] || e.by.role})` : null,
     }));
 
   return json(200, {
@@ -87,7 +89,7 @@ export async function POST(request, { params }) {
   const linkedText = linked.map((a) => `${a.provider} ${a.email || ''}`.trim()).join(', ');
 
   if ((action === 'lock' || action === 'issue_code') && user._id.equals(by)) {
-    return json(400, { error: 'Không thể khoá hoặc cấp mã cho chính tài khoản của bạn.' });
+    return json(400, { error: 'Không thể khóa hoặc cấp mã cho chính tài khoản của bạn.' });
   }
 
   let code = null;

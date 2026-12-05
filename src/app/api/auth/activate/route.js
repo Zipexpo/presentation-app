@@ -41,7 +41,7 @@ export async function POST(request) {
   const escaped = studentId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const user = await User.findOne({ studentId: new RegExp(`^${escaped}$`, 'i') });
   if (!user || user.role !== 'student') return reply(400, { error: WRONG });
-  if (user.active === false) return reply(403, { error: 'Tài khoản đã bị vô hiệu hoá. Liên hệ giảng viên.' });
+  if (user.active === false) return reply(403, { error: 'Tài khoản đã bị vô hiệu hóa. Liên hệ giảng viên.' });
 
   const now = new Date();
   const a = user.activation || {};
@@ -54,7 +54,7 @@ export async function POST(request) {
 
   const status = activationStatus(user, now);
   if (status === 'locked') {
-    return reply(423, { error: 'Tài khoản đang tạm khoá. Liên hệ giảng viên để nhận mã kích hoạt mới.' });
+    return reply(423, { error: 'Tài khoản đang tạm khóa. Liên hệ giảng viên để nhận mã kích hoạt mới.' });
   }
   if (status === 'no_secret') {
     return reply(400, {

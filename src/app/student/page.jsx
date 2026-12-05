@@ -3,12 +3,22 @@
 import { useState, useEffect } from 'react';
 import { useSession, signIn } from 'next-auth/react';
 import Link from 'next/link';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { BookOpen, FileText, Link2, Pencil, ShieldCheck, Users } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/app/PageHeader';
+import { Panel } from '@/components/app/Panel';
+import { EmptyState } from '@/components/app/EmptyState';
+import { LoadingState } from '@/components/app/LoadingState';
+import { cn } from '@/lib/utils';
+
+// Sign-in methods a student can link. `id` is the provider name signIn() and /api/user/unlink expect.
+const PROVIDERS = [
+    { id: 'google', name: 'Google' },
+    { id: 'azure-ad', name: 'Microsoft' },
+];
 
 export default function StudentDashboard() {
     const { data: session } = useSession();
@@ -45,7 +55,8 @@ export default function StudentDashboard() {
     };
 
     const handleUnlink = async (provider) => {
-        if (!confirm(`Are you sure you want to unlink your ${provider} account?`)) return;
+        const providerName = PROVIDERS.find((p) => p.id === provider)?.name || provider;
+        if (!confirm(`Bạn có chắc muốn gỡ liên kết tài khoản ${providerName}?`)) return;
 
         try {
             const res = await fetch('/api/user/unlink', {
@@ -58,14 +69,14 @@ export default function StudentDashboard() {
                 // Refresh data
                 const updatedProviders = data.linkedProviders.filter(p => p !== provider);
                 setData(prev => ({ ...prev, linkedProviders: updatedProviders }));
-                alert('Account unlinked successfully');
+                alert('Đã gỡ liên kết tài khoản.');
             } else {
                 const json = await res.json();
-                alert(json.error || 'Failed to unlink account');
+                alert(json.error || 'Không gỡ liên kết được tài khoản. Vui lòng thử lại.');
             }
         } catch (error) {
             console.error('Unlink error', error);
-            alert('An error occurred');
+            alert('Đã có lỗi xảy ra. Vui lòng thử lại.');
         }
     };
 
@@ -73,7 +84,7 @@ export default function StudentDashboard() {
         e.preventDefault();
         setPassResult(null);
         if (passwords.new !== passwords.confirm) {
-            setPassResult({ error: 'New passwords do not match' });
+            setPassResult({ error: 'Mật khẩu mới nhập lại không khớp.' });
             return;
         }
 
@@ -89,86 +100,113 @@ export default function StudentDashboard() {
             });
             const data = await res.json();
             if (res.ok) {
-                setPassResult({ success: 'Password updated successfully!' });
+                setPassResult({ success: 'Đã đổi mật khẩu.' });
                 setPasswords({ current: '', new: '', confirm: '' });
             } else {
-                setPassResult({ error: data.error || 'Failed to update password' });
+                setPassResult({ error: data.error || 'Không đổi được mật khẩu. Vui lòng thử lại.' });
             }
         } catch (err) {
-            setPassResult({ error: 'An error occurred' });
+            setPassResult({ error: 'Đã có lỗi xảy ra. Vui lòng thử lại.' });
         } finally {
             setPassLoading(false);
         }
     };
 
-    if (loading) return <div className="p-8 text-center">Loading dashboard...</div>;
+    if (loading) return <LoadingState fullPage />;
 
     return (
-        <div className="container mx-auto p-6 max-w-6xl">
-            <div className="mb-8">
-                <h1 className="text-3xl font-bold">Welcome, {session?.user?.name}</h1>
-                <p className="text-gray-500">Student Dashboard</p>
-            </div>
+        <>
+            <PageHeader
+                title={session?.user?.name ? `Xin chào, ${session.user.name}` : 'Tổng quan'}
+                description="Xem lớp học, bài nộp và quản lý tài khoản của bạn."
+            />
 
             <Tabs defaultValue="dashboard" className="w-full">
-                <TabsList className="mb-8">
-                    <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
-                    <TabsTrigger value="profile">My Profile</TabsTrigger>
+                <TabsList className="mb-6 bg-white/60 ring-1 ring-white/70">
+                    <TabsTrigger value="dashboard">Tổng quan</TabsTrigger>
+                    <TabsTrigger value="profile">Hồ sơ của tôi</TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="dashboard" className="space-y-8">
+                <TabsContent value="dashboard" className="space-y-6">
                     {/* Enrolled Classes */}
-                    <section>
-                        <h2 className="text-2xl font-semibold mb-4">My Classes</h2>
+                    <Panel title="Lớp học của tôi" description="Các lớp học bạn đang tham gia." icon={Users}>
                         {data.classes.length === 0 ? (
-                            <div className="text-gray-500 italic border p-6 rounded-md bg-gray-50">
-                                You are not enrolled in any classes yet.
-                            </div>
+                            <EmptyState
+                                icon={Users}
+                                title="Bạn chưa tham gia lớp học nào"
+                                description="Khi giảng viên thêm bạn vào lớp, lớp học sẽ hiện ở đây."
+                            />
                         ) : (
-                            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                                 {data.classes.map((cls) => (
-                                    <div key={cls._id} className="border p-4 rounded-lg bg-white shadow-sm hover:shadow-md transition">
-                                        <h3 className="font-bold text-lg">{cls.name}</h3>
-                                        <p className="text-sm text-gray-600 mb-4">Teacher: {cls.teacherId?.name}</p>
-                                        <Button variant="outline" className="w-full" disabled>
-                                            View Details (Coming Soon)
+                                    <div key={cls._id} className="ui-subtle flex flex-col p-4">
+                                        <div className="flex items-start gap-3">
+                                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100">
+                                                <BookOpen className="h-5 w-5" />
+                                            </span>
+                                            <div className="min-w-0">
+                                                <h3 className="break-words font-semibold text-slate-900">{cls.name}</h3>
+                                                <p className="mt-0.5 text-sm text-slate-600">Giảng viên: {cls.teacherId?.name}</p>
+                                            </div>
+                                        </div>
+                                        <Button variant="outline" className="mt-4 w-full" disabled>
+                                            Xem chi tiết (sắp có)
                                         </Button>
                                     </div>
                                 ))}
                             </div>
                         )}
-                    </section>
+                    </Panel>
 
                     {/* Project Submissions */}
-                    <section>
-                        <h2 className="text-2xl font-semibold mb-4">My Submissions</h2>
+                    <Panel
+                        title="Bài nộp của tôi"
+                        description="Bài nộp của bạn và của các nhóm có bạn."
+                        icon={FileText}
+                        padded={false}
+                    >
                         {data.submissions.length === 0 ? (
-                            <div className="text-gray-500 italic border p-6 rounded-md bg-gray-50">
-                                You have not submitted any projects yet.
+                            <div className="p-5 sm:p-6">
+                                <EmptyState
+                                    icon={FileText}
+                                    title="Bạn chưa nộp bài nào"
+                                    description="Khi bạn hoặc nhóm của bạn nộp bài, bài nộp sẽ hiện ở đây."
+                                />
                             </div>
                         ) : (
-                            <div className="border rounded-md overflow-hidden bg-white">
-                                <table className="w-full text-left text-sm">
-                                    <thead className="bg-gray-50 border-b">
+                            <div className="overflow-x-auto">
+                                <table className="ui-table">
+                                    <thead>
                                         <tr>
-                                            <th className="p-3 font-medium">Project Name</th>
-                                            <th className="p-3 font-medium">Topic</th>
-                                            <th className="p-3 font-medium">Submitted Date</th>
-                                            <th className="p-3 font-medium text-right">Action</th>
+                                            <th>Tên dự án</th>
+                                            <th>Chủ đề</th>
+                                            <th>Ngày nộp</th>
+                                            <th className="text-right">Thao tác</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {data.submissions.map((sub) => (
-                                            <tr key={sub._id} className="border-b last:border-0 hover:bg-gray-50">
-                                                <td className="p-3 font-medium">{sub.projectName}</td>
-                                                <td className="p-3 text-gray-600">{sub.topicId?.title || 'Unknown Topic'}</td>
-                                                <td className="p-3 text-gray-600">
-                                                    {new Date(sub.submittedAt).toLocaleDateString()}
+                                            <tr key={sub._id}>
+                                                <td>
+                                                    <span className="font-medium text-slate-900">{sub.projectName}</span>
                                                 </td>
-                                                <td className="p-3 text-right">
-                                                    <Link href={`/student/submit-project/${sub.topicId?._id}`}>
-                                                        <Button variant="outline" size="sm">Edit</Button>
-                                                    </Link>
+                                                <td>{sub.topicId?.title || 'Không rõ chủ đề'}</td>
+                                                <td className="whitespace-nowrap">
+                                                    {new Date(sub.submittedAt).toLocaleDateString('vi-VN')}
+                                                </td>
+                                                <td className="text-right">
+                                                    {/* A submission whose topic was deleted has nowhere to be edited: its link
+                                                        went to /student/submit-project/undefined. */}
+                                                    {sub.topicId?._id ? (
+                                                        <Button asChild variant="outline" size="sm">
+                                                            <Link href={`/student/submit-project/${sub.topicId._id}`}>
+                                                                <Pencil />
+                                                                Sửa
+                                                            </Link>
+                                                        </Button>
+                                                    ) : (
+                                                        <span className="text-xs text-slate-400">Không sửa được</span>
+                                                    )}
                                                 </td>
                                             </tr>
                                         ))}
@@ -176,33 +214,33 @@ export default function StudentDashboard() {
                                 </table>
                             </div>
                         )}
-                    </section>
+                    </Panel>
                 </TabsContent>
 
                 <TabsContent value="profile">
-                    <Card className="max-w-xl mx-auto">
-                        <CardHeader>
-                            <CardTitle>Security Settings</CardTitle>
-                            <CardDescription>Manage your password and account details.</CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-6">
+                    <div className="grid items-start gap-6 lg:grid-cols-2">
+                        <Panel
+                            title="Cài đặt bảo mật"
+                            description="Quản lý mật khẩu và thông tin tài khoản."
+                            icon={ShieldCheck}
+                        >
                             {/* Account Info Read-only */}
-                            <div className="grid grid-cols-2 gap-4 border-b pb-6">
-                                <div>
-                                    <Label className="text-xs text-gray-500">Name</Label>
-                                    <p className="font-medium">{session?.user?.name}</p>
+                            <dl className="grid gap-3 sm:grid-cols-2">
+                                <div className="ui-subtle px-4 py-3">
+                                    <dt className="text-xs text-slate-500">Họ và tên</dt>
+                                    <dd className="mt-0.5 break-words font-medium text-slate-900">{session?.user?.name}</dd>
                                 </div>
-                                <div>
-                                    <Label className="text-xs text-gray-500">Email</Label>
-                                    <p className="font-medium">{session?.user?.email}</p>
+                                <div className="ui-subtle px-4 py-3">
+                                    <dt className="text-xs text-slate-500">Email</dt>
+                                    <dd className="mt-0.5 break-all font-medium text-slate-900">{session?.user?.email}</dd>
                                 </div>
-                            </div>
+                            </dl>
 
                             {/* Change Password Form */}
-                            <form onSubmit={handlePasswordChange} className="space-y-4">
-                                <h3 className="font-semibold text-lg">Change Password</h3>
-                                <div className="space-y-2">
-                                    <Label htmlFor="current-pass">Current Password</Label>
+                            <form onSubmit={handlePasswordChange} className="mt-6 space-y-4 border-t border-slate-200/70 pt-6">
+                                <h3 className="font-semibold text-slate-900">Đổi mật khẩu</h3>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="current-pass">Mật khẩu hiện tại</Label>
                                     <Input
                                         id="current-pass"
                                         type="password"
@@ -211,8 +249,8 @@ export default function StudentDashboard() {
                                         required
                                     />
                                 </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor="new-pass">New Password</Label>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="new-pass">Mật khẩu mới</Label>
                                     <Input
                                         id="new-pass"
                                         type="password"
@@ -221,8 +259,8 @@ export default function StudentDashboard() {
                                         required
                                     />
                                 </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor="confirm-pass">Confirm New Password</Label>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="confirm-pass">Nhập lại mật khẩu mới</Label>
                                     <Input
                                         id="confirm-pass"
                                         type="password"
@@ -233,54 +271,57 @@ export default function StudentDashboard() {
                                 </div>
 
                                 {passResult && (
-                                    <div className={`text-sm p-2 rounded ${passResult.error ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600'}`}>
+                                    <div
+                                        role={passResult.error ? 'alert' : 'status'}
+                                        className={cn(
+                                            'rounded-xl border px-4 py-3 text-sm',
+                                            passResult.error
+                                                ? 'border-red-200 bg-red-50/80 text-red-700'
+                                                : 'border-emerald-200 bg-emerald-50/80 text-emerald-700'
+                                        )}
+                                    >
                                         {passResult.error || passResult.success}
                                     </div>
                                 )}
 
                                 <Button type="submit" className="w-full" disabled={passLoading}>
-                                    {passLoading ? 'Updating...' : 'Update Password'}
+                                    {passLoading ? 'Đang cập nhật…' : 'Cập nhật mật khẩu'}
                                 </Button>
                             </form>
-                        </CardContent>
-                    </Card>
+                        </Panel>
 
-                    {/* Linked Accounts */}
-                    <Card className="max-w-xl mx-auto mt-8">
-                        <CardHeader>
-                            <CardTitle>Linked Accounts</CardTitle>
-                            <CardDescription>Connect other login methods for easier access.</CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            {/* Google */}
-                            <div className="flex items-center justify-between border p-3 rounded-md">
-                                <div className="flex items-center gap-3">
-                                    <span className="font-medium">Google</span>
-                                    {data.linkedProviders?.includes('google') && <Badge variant="secondary" className="bg-green-100 text-green-800 hover:bg-green-100">Connected</Badge>}
-                                </div>
-                                {data.linkedProviders?.includes('google') ? (
-                                    <Button variant="outline" size="sm" onClick={() => handleUnlink('google')}>Unlink</Button>
-                                ) : (
-                                    <Button size="sm" onClick={() => handleLink('google')}>Connect</Button>
-                                )}
+                        {/* Linked Accounts */}
+                        <Panel
+                            title="Tài khoản liên kết"
+                            description="Liên kết thêm cách đăng nhập khác để vào nhanh hơn."
+                            icon={Link2}
+                        >
+                            <div className="space-y-3">
+                                {PROVIDERS.map(({ id, name }) => {
+                                    const linked = data.linkedProviders?.includes(id);
+                                    return (
+                                        <div key={id} className="ui-subtle flex flex-wrap items-center justify-between gap-3 p-3">
+                                            <div className="flex items-center gap-3">
+                                                <span className="font-medium text-slate-900">{name}</span>
+                                                {linked && (
+                                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                                                        Đã liên kết
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {linked ? (
+                                                <Button variant="outline" size="sm" onClick={() => handleUnlink(id)}>Gỡ liên kết</Button>
+                                            ) : (
+                                                <Button size="sm" onClick={() => handleLink(id)}>Liên kết</Button>
+                                            )}
+                                        </div>
+                                    );
+                                })}
                             </div>
-
-                            {/* Microsoft (Azure AD) */}
-                            <div className="flex items-center justify-between border p-3 rounded-md">
-                                <div className="flex items-center gap-3">
-                                    <span className="font-medium">Microsoft</span>
-                                    {data.linkedProviders?.includes('azure-ad') && <Badge variant="secondary" className="bg-green-100 text-green-800 hover:bg-green-100">Connected</Badge>}
-                                </div>
-                                {data.linkedProviders?.includes('azure-ad') ? (
-                                    <Button variant="outline" size="sm" onClick={() => handleUnlink('azure-ad')}>Unlink</Button>
-                                ) : (
-                                    <Button size="sm" onClick={() => handleLink('azure-ad')}>Connect</Button>
-                                )}
-                            </div>
-                        </CardContent>
-                    </Card>
+                        </Panel>
+                    </div>
                 </TabsContent>
             </Tabs>
-        </div>
+        </>
     );
 }

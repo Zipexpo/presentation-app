@@ -3,9 +3,52 @@
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import { FileText, ArrowRight, Shield, RefreshCw, Key, Link as LinkIcon, Users, UserPlus } from 'lucide-react';
+import { ArrowRight, Shield, RefreshCw, Key, Link as LinkIcon, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
+import { cn } from '@/lib/utils';
+import { PageHeader } from '@/components/app/PageHeader';
+import { Panel } from '@/components/app/Panel';
+import { LoadingState } from '@/components/app/LoadingState';
+
+const METHOD_STYLE = {
+    GET: 'bg-blue-50 text-blue-700 ring-blue-200',
+    POST: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+    PUT: 'bg-amber-50 text-amber-700 ring-amber-200',
+    DELETE: 'bg-red-50 text-red-700 ring-red-200',
+};
+
+const inlineCode = 'rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[0.85em] text-slate-800';
+
+/** HTTP method, path and an optional short title on one line. */
+function Endpoint({ method, path, title, titleClassName }) {
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            <span
+                className={cn(
+                    'inline-flex items-center rounded-md px-2 py-0.5 font-mono text-xs font-bold uppercase tracking-wider ring-1 ring-inset',
+                    METHOD_STYLE[method]
+                )}
+            >
+                {method}
+            </span>
+            <code className="break-all rounded-md bg-white/80 px-2 py-0.5 font-mono text-sm text-slate-700 ring-1 ring-slate-200">
+                {path}
+            </code>
+            {title && <span className={cn('text-sm font-semibold text-slate-700', titleClassName)}>{title}</span>}
+        </div>
+    );
+}
+
+/** Dark code sample with an optional caption above it. */
+function CodeBlock({ label, children }) {
+    return (
+        <div className="space-y-1.5">
+            {label && <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>}
+            <pre className="rounded-xl bg-slate-900 p-4 font-mono text-xs text-slate-100 overflow-x-auto">{children}</pre>
+        </div>
+    );
+}
 
 export default function ApiDocsPage() {
     const { data: session, status } = useSession();
@@ -17,74 +60,56 @@ export default function ApiDocsPage() {
         }
     }, [status, session, router]);
 
-    if (status === 'loading') return <div className="p-8 text-center text-slate-500">Loading Docs...</div>;
+    if (status === 'loading') return <LoadingState fullPage label="Đang tải tài liệu…" />;
 
     const hostname = typeof window !== 'undefined' ? window.location.origin : 'https://your-app.com';
 
     return (
-        <div className="p-8 max-w-5xl mx-auto pb-24">
-            {/* Header */}
-            <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-4 mb-10">
-                <div>
-                    <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-                        <FileText className="w-8 h-8 text-indigo-500" />
-                        External API Documentation
-                    </h1>
-                    <p className="text-slate-500 mt-2">Integrate your external applications with the Presentation App securely.</p>
-                </div>
-                <Link href="/admin/api-keys">
-                    <Button className="bg-slate-800 hover:bg-slate-900 text-white gap-2">
-                        <Key className="w-4 h-4" /> Manage API Keys <ArrowRight className="w-4 h-4" />
+        <>
+            <PageHeader
+                title="Tài liệu API"
+                description="Kết nối an toàn các ứng dụng bên ngoài với PresentX."
+                actions={
+                    <Button variant="outline" asChild>
+                        <Link href="/admin/api-keys">
+                            <Key /> Quản lý API key <ArrowRight />
+                        </Link>
                     </Button>
-                </Link>
-            </div>
+                }
+            />
 
-            <div className="space-y-12">
+            <div className="space-y-6">
 
                 {/* Authentication Section */}
-                <section className="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-200">
-                    <h2 className="text-2xl font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <Shield className="w-6 h-6 text-indigo-500" /> Authentication
-                    </h2>
-                    <p className="text-slate-600 mb-6 leading-relaxed">
-                        Every request to the <code className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-sm">/api/external/*</code> endpoints must include your secret API Key (generated in the Admin Dashboard). Treat this key like a password and NEVER expose it in client-side applications (like front-end web apps or iOS apps). All requests should be routed through your external backend server.
-                    </p>
-                    
-                    <div className="bg-slate-900 rounded-xl p-4 overflow-x-auto">
-                        <div className="text-xs text-slate-400 mb-2 uppercase tracking-widest font-bold">Header Format</div>
-                        <pre className="text-green-400 font-mono text-sm leading-relaxed">
+                <Panel title="Xác thực" icon={Shield}>
+                    <div className="space-y-4">
+                        <p className="text-sm leading-relaxed text-slate-600">
+                            Mọi yêu cầu tới các endpoint <code className={inlineCode}>/api/external/*</code> phải kèm API key bí mật (tạo trong khu vực quản trị). Hãy giữ key này như mật khẩu và <strong className="text-slate-900">tuyệt đối không</strong> để lộ nó trong ứng dụng phía client (như ứng dụng web front-end hay ứng dụng iOS). Mọi yêu cầu nên đi qua máy chủ backend của ứng dụng bên ngoài.
+                        </p>
+
+                        <CodeBlock label="Định dạng header">
 {`x-api-key: ext_YOUR_SECRET_KEY_HERE`}
-                        </pre>
+                        </CodeBlock>
                     </div>
-                </section>
+                </Panel>
 
                 {/* 1. Account Linking */}
-                <section className="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-200">
-                    <h2 className="text-2xl font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <LinkIcon className="w-6 h-6 text-blue-500" /> 1. Auth & Account Linking
-                    </h2>
-                    <p className="text-slate-600 mb-4 leading-relaxed">
-                        Use this POST endpoint to log a user in from your external app and securely link their Presentation App ID to your system.
-                    </p>
+                <Panel title="1. Xác thực và liên kết tài khoản" icon={LinkIcon}>
+                    <div className="space-y-4">
+                        <p className="text-sm leading-relaxed text-slate-600">
+                            Dùng endpoint POST này để đăng nhập người dùng từ ứng dụng bên ngoài và liên kết an toàn ID PresentX của họ với hệ thống của bạn.
+                        </p>
 
-                    <div className="flex flex-wrap gap-2 mb-4">
-                        <span className="bg-emerald-100 text-emerald-700 font-bold px-3 py-1 rounded text-sm uppercase tracking-wider">POST</span>
-                        <code className="bg-slate-100 text-slate-700 font-mono px-3 py-1 rounded text-sm">{hostname}/api/external/auth/login</code>
-                    </div>
+                        <Endpoint method="POST" path={`${hostname}/api/external/auth/login`} />
 
-                    <div className="bg-slate-900 rounded-xl p-4 overflow-x-auto mb-6">
-                        <div className="text-xs text-slate-400 mb-2 uppercase tracking-widest font-bold">Request Body JSON</div>
-                        <pre className="text-slate-300 font-mono text-sm">
+                        <CodeBlock label="Nội dung yêu cầu (JSON)">
 {`{
   "email": "student@example.com",
   "password": "mypassword123"
 }`}
-                        </pre>
-                    </div>
+                        </CodeBlock>
 
-                    <div className="bg-slate-900 rounded-xl p-4 overflow-x-auto">
-                        <div className="text-xs text-slate-400 mb-2 uppercase tracking-widest font-bold">Success Response JSON</div>
-                        <pre className="text-slate-300 font-mono text-sm">
+                        <CodeBlock label="Phản hồi thành công (JSON)">
 {`{
   "success": true,
   "user": {
@@ -95,27 +120,20 @@ export default function ApiDocsPage() {
   },
   "userToken": "eyJhb..."   // Optional 30-day JWT specific to this user
 }`}
-                        </pre>
+                        </CodeBlock>
                     </div>
-                </section>
+                </Panel>
 
                 {/* 2. Bulk Sync */}
-                <section className="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-200">
-                    <h2 className="text-2xl font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <RefreshCw className="w-6 h-6 text-orange-500" /> 2. Bulk User Sync
-                    </h2>
-                    <p className="text-slate-600 mb-4 leading-relaxed">
-                        Fetch a complete list of users. You can append the <code className="px-1 text-slate-800 bg-slate-100 rounded">?role=student</code> query parameter to filter results.
-                    </p>
+                <Panel title="2. Đồng bộ người dùng hàng loạt" icon={RefreshCw}>
+                    <div className="space-y-4">
+                        <p className="text-sm leading-relaxed text-slate-600">
+                            Lấy toàn bộ danh sách người dùng. Có thể thêm tham số truy vấn <code className={inlineCode}>?role=student</code> để lọc kết quả.
+                        </p>
 
-                    <div className="flex flex-wrap gap-2 mb-4">
-                        <span className="bg-blue-100 text-blue-700 font-bold px-3 py-1 rounded text-sm uppercase tracking-wider">GET</span>
-                        <code className="bg-slate-100 text-slate-700 font-mono px-3 py-1 rounded text-sm">{hostname}/api/external/users</code>
-                    </div>
+                        <Endpoint method="GET" path={`${hostname}/api/external/users`} />
 
-                    <div className="bg-slate-900 rounded-xl p-4 overflow-x-auto">
-                        <div className="text-xs text-slate-400 mb-2 uppercase tracking-widest font-bold">Success Response JSON</div>
-                        <pre className="text-slate-300 font-mono text-sm">
+                        <CodeBlock label="Phản hồi thành công (JSON)">
 {`{
   "success": true,
   "count": 42,
@@ -128,90 +146,79 @@ export default function ApiDocsPage() {
     }
   ]
 }`}
-                        </pre>
+                        </CodeBlock>
                     </div>
-                </section>
+                </Panel>
 
                 {/* 3. Account Management */}
-                <section className="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-200">
-                    <h2 className="text-2xl font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <Users className="w-6 h-6 text-emerald-500" /> 3. Account CRUD Management
-                    </h2>
-                    <p className="text-slate-600 mb-6 leading-relaxed">
-                        Your external application can act as the master system by creating, updating, or deleting accounts directly in the Presentation App database.
-                    </p>
+                <Panel title="3. Quản lý tài khoản (CRUD)" icon={Users}>
+                    <div className="space-y-4">
+                        <p className="text-sm leading-relaxed text-slate-600">
+                            Ứng dụng bên ngoài có thể đóng vai trò hệ thống chính: tạo, cập nhật hoặc xóa tài khoản trực tiếp trong cơ sở dữ liệu PresentX.
+                        </p>
 
-                    <div className="space-y-6">
                         {/* LINK ACCOUNT */}
-                        <div className="p-4 bg-indigo-50 border border-indigo-200 rounded-xl mt-6">
-                            <div className="flex flex-wrap gap-2 mb-2 items-center">
-                                <span className="bg-indigo-200 text-indigo-800 font-bold px-2 py-0.5 rounded text-xs uppercase tracking-wider">POST</span>
-                                <code className="bg-white text-slate-700 font-mono px-2 py-0.5 rounded text-sm border border-slate-200">/api/external/users/[id]/link</code>
-                                <span className="text-sm font-semibold text-indigo-800 ml-2">Push External Provider (Two-Way Link)</span>
-                            </div>
-                            <p className="text-slate-600 text-sm mb-2">Link a third-party OAuth provider (e.g., Google, Microsoft) directly to an existing Presentation App user.</p>
-                            <pre className="text-slate-600 text-sm font-mono bg-slate-100 p-2 rounded border border-slate-200">
+                        <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/60 p-4">
+                            <Endpoint
+                                method="POST"
+                                path="/api/external/users/[id]/link"
+                                title="Đẩy nhà cung cấp bên ngoài (liên kết hai chiều)"
+                                titleClassName="text-blue-800"
+                            />
+                            <p className="text-sm text-slate-600">
+                                Liên kết trực tiếp một nhà cung cấp OAuth bên thứ ba (ví dụ Google, Microsoft) với một người dùng PresentX đã có.
+                            </p>
+                            <CodeBlock>
 {`{ 
   "provider": "google", 
   "providerAccountId": "104230492304923049",
   "email": "user.google@example.com"
 }`}
-                            </pre>
+                            </CodeBlock>
                         </div>
 
                         {/* CREATE */}
-                        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                            <div className="flex flex-wrap gap-2 mb-2 items-center">
-                                <span className="bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded text-xs uppercase tracking-wider">POST</span>
-                                <code className="bg-white text-slate-700 font-mono px-2 py-0.5 rounded text-sm border border-slate-200">/api/external/users</code>
-                                <span className="text-sm font-semibold text-slate-600 ml-2">Create User</span>
-                            </div>
-                            <pre className="text-slate-600 text-sm font-mono mt-2 bg-slate-100 p-2 rounded">
+                        <div className="ui-subtle space-y-3 p-4">
+                            <Endpoint method="POST" path="/api/external/users" title="Tạo người dùng" />
+                            <CodeBlock>
 {`{ "email": "new@app.com", "name": "Name", "password": "Pass!", "role": "student" }`}
-                            </pre>
+                            </CodeBlock>
                         </div>
 
                         {/* FETCH SPECIFIC */}
-                        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                            <div className="flex flex-wrap gap-2 items-center">
-                                <span className="bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded text-xs uppercase tracking-wider">GET</span>
-                                <code className="bg-white text-slate-700 font-mono px-2 py-0.5 rounded text-sm border border-slate-200">/api/external/users/[id]</code>
-                                <span className="text-sm font-semibold text-slate-600 ml-2">Fetch Specific User</span>
-                            </div>
+                        <div className="ui-subtle p-4">
+                            <Endpoint method="GET" path="/api/external/users/[id]" title="Lấy một người dùng" />
                         </div>
 
                         {/* UPDATE */}
-                        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                            <div className="flex flex-wrap gap-2 mb-2 items-center">
-                                <span className="bg-amber-100 text-amber-700 font-bold px-2 py-0.5 rounded text-xs uppercase tracking-wider">PUT</span>
-                                <code className="bg-white text-slate-700 font-mono px-2 py-0.5 rounded text-sm border border-slate-200">/api/external/users/[id]</code>
-                                <span className="text-sm font-semibold text-slate-600 ml-2">Update User</span>
-                            </div>
-                             <pre className="text-slate-600 text-sm font-mono mt-2 bg-slate-100 p-2 rounded">
+                        <div className="ui-subtle space-y-3 p-4">
+                            <Endpoint method="PUT" path="/api/external/users/[id]" title="Cập nhật người dùng" />
+                            <CodeBlock>
 {`{ "role": "teacher", "name": "Updated Name" }`}
-                            </pre>
+                            </CodeBlock>
                         </div>
 
                         {/* DELETE */}
-                        <div className="p-4 bg-red-50 border border-red-100 rounded-xl">
-                            <div className="flex flex-wrap gap-2 items-center">
-                                <span className="bg-red-200 text-red-800 font-bold px-2 py-0.5 rounded text-xs uppercase tracking-wider">DELETE</span>
-                                <code className="bg-white text-slate-700 font-mono px-2 py-0.5 rounded text-sm border border-slate-200">/api/external/users/[id]</code>
-                                <span className="text-sm font-semibold text-red-700 ml-2">Delete User Forever</span>
-                            </div>
+                        <div className="rounded-xl border border-red-200 bg-red-50/60 p-4">
+                            <Endpoint
+                                method="DELETE"
+                                path="/api/external/users/[id]"
+                                title="Xóa vĩnh viễn người dùng"
+                                titleClassName="text-red-700"
+                            />
                         </div>
 
                     </div>
-                </section>
+                </Panel>
 
-                <div className="text-center">
-                    <Link href="/admin/api-keys">
-                        <Button className="bg-indigo-600 hover:bg-indigo-700 text-white gap-2 px-8 py-6 text-lg rounded-xl shadow-lg shadow-indigo-500/20">
-                            Create Your API Key Now <ArrowRight className="w-5 h-5" />
-                        </Button>
-                    </Link>
+                <div className="flex justify-center">
+                    <Button size="lg" asChild>
+                        <Link href="/admin/api-keys">
+                            Tạo API key ngay <ArrowRight />
+                        </Link>
+                    </Button>
                 </div>
             </div>
-        </div>
+        </>
     );
 }

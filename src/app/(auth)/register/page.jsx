@@ -3,11 +3,11 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Loader2 } from 'lucide-react';
+import { Loader2, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { AuthCard } from '@/components/app/AuthCard';
 
 /**
  * Self-registration. It used to post to /api/register (which does not exist) and redirect to a
@@ -50,61 +50,60 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="w-full max-w-md space-y-6">
-        <div className="text-center">
-          <h2 className="mt-6 text-3xl font-bold tracking-tight text-gray-900">Tạo tài khoản</h2>
-          <p className="mt-2 text-sm text-gray-600">
-            Dành cho sinh viên. Một tài khoản dùng cho cả hệ thống thuyết trình và Teamwo. Giảng viên liên hệ quản trị viên để được cấp tài khoản.
-          </p>
+    <AuthCard
+      icon={UserPlus}
+      title="Tạo tài khoản"
+      description="Dành cho sinh viên. Một tài khoản dùng cho cả hệ thống thuyết trình và Teamwo. Giảng viên liên hệ quản trị viên để được cấp tài khoản."
+      footer={
+        <>
+          Đã có tài khoản?{' '}
+          <Link href="/login" className="font-medium text-blue-700 underline-offset-4 hover:text-blue-800 hover:underline">
+            Đăng nhập
+          </Link>
+        </>
+      }
+    >
+      {error && (
+        <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="name">Họ và tên</Label>
+          <Input id="name" value={form.name} onChange={set('name')} required autoComplete="name" placeholder="Nguyễn Văn A" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="email">Email</Label>
+          <Input id="email" type="email" value={form.email} onChange={set('email')} required autoComplete="email"
+            placeholder={`mssv@${DOMAINS[0]}`} aria-describedby="email-help" aria-invalid={wrongDomain || undefined} />
+          {wrongDomain ? (
+            <p id="email-help" className="text-xs font-medium text-red-600">Chỉ đăng ký được bằng email sinh viên (@{DOMAINS[0]}).</p>
+          ) : (
+            <p id="email-help" className="text-xs text-slate-500">Email sinh viên (@{DOMAINS[0]}). Bạn sẽ nhận một liên kết để kích hoạt tài khoản.</p>
+          )}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="studentId">MSSV <span className="font-normal text-slate-500">(không bắt buộc)</span></Label>
+          <Input id="studentId" value={form.studentId} onChange={set('studentId')} placeholder="VD: 24130001" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="password">Mật khẩu</Label>
+          <Input id="password" type="password" value={form.password} onChange={set('password')} required minLength={8}
+            autoComplete="new-password" placeholder="Ít nhất 8 ký tự" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="confirm">Nhập lại mật khẩu</Label>
+          <Input id="confirm" type="password" value={form.confirm} onChange={set('confirm')} required autoComplete="new-password"
+            aria-invalid={mismatch || undefined} />
+          {mismatch && <p className="text-xs font-medium text-red-600">Hai mật khẩu chưa khớp.</p>}
         </div>
 
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <Label htmlFor="name">Họ và tên</Label>
-            <Input id="name" value={form.name} onChange={set('name')} required autoComplete="name" className="mt-1" placeholder="Nguyễn Văn A" />
-          </div>
-          <div>
-            <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" value={form.email} onChange={set('email')} required autoComplete="email" className="mt-1"
-              placeholder={`mssv@${DOMAINS[0]}`} />
-            {wrongDomain ? (
-              <p className="mt-1 text-sm text-red-500">Chỉ đăng ký được bằng email sinh viên (@{DOMAINS[0]}).</p>
-            ) : (
-              <p className="mt-1 text-xs text-gray-500">Email sinh viên (@{DOMAINS[0]}). Bạn sẽ nhận một liên kết để kích hoạt tài khoản.</p>
-            )}
-          </div>
-          <div>
-            <Label htmlFor="studentId">MSSV <span className="font-normal text-gray-400">(không bắt buộc)</span></Label>
-            <Input id="studentId" value={form.studentId} onChange={set('studentId')} className="mt-1" placeholder="VD: 24130001" />
-          </div>
-          <div>
-            <Label htmlFor="password">Mật khẩu</Label>
-            <Input id="password" type="password" value={form.password} onChange={set('password')} required minLength={8}
-              autoComplete="new-password" className="mt-1" placeholder="Ít nhất 8 ký tự" />
-          </div>
-          <div>
-            <Label htmlFor="confirm">Nhập lại mật khẩu</Label>
-            <Input id="confirm" type="password" value={form.confirm} onChange={set('confirm')} required autoComplete="new-password" className="mt-1" />
-            {mismatch && <p className="mt-1 text-sm text-red-500">Hai mật khẩu chưa khớp.</p>}
-          </div>
-
-          <Button type="submit" className="w-full" disabled={loading || !ready}>
-            {loading ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Đang tạo tài khoản…</>) : 'Đăng ký'}
-          </Button>
-        </form>
-
-        <p className="text-center text-sm text-gray-600">
-          Đã có tài khoản?{' '}
-          <Link href="/login" className="font-medium text-indigo-600 hover:text-indigo-500">Đăng nhập</Link>
-        </p>
-      </div>
-    </div>
+        <Button type="submit" className="w-full" disabled={loading || !ready}>
+          {loading ? (<><Loader2 className="animate-spin" />Đang tạo tài khoản…</>) : 'Đăng ký'}
+        </Button>
+      </form>
+    </AuthCard>
   );
 }

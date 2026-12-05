@@ -3,8 +3,18 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Loader2, MailCheck, CheckCircle2, XCircle } from 'lucide-react';
+import { MailCheck, MailX, BadgeCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { AuthCard } from '@/components/app/AuthCard';
+import { LoadingState } from '@/components/app/LoadingState';
+
+const backToLogin = (
+  <Link href="/login" className="font-medium text-blue-700 underline-offset-4 hover:text-blue-800 hover:underline">
+    Quay lại đăng nhập
+  </Link>
+);
 
 /**
  * Two states:
@@ -51,52 +61,54 @@ function ConsumeToken({ token }) {
 
   if (state.status === 'working') {
     return (
-      <Card>
-        <Loader2 className="mx-auto h-10 w-10 animate-spin text-indigo-600" />
-        <p className="text-gray-600">Đang xác nhận email…</p>
-      </Card>
+      <AuthCard icon={MailCheck} title="Xác nhận email">
+        <LoadingState label="Đang xác nhận email…" className="py-4" />
+      </AuthCard>
     );
   }
   if (state.status === 'error') {
     return (
-      <Card>
-        <XCircle className="mx-auto h-12 w-12 text-red-500" />
-        <h2 className="text-2xl font-bold text-gray-900">Chưa xác nhận được</h2>
-        <p className="text-gray-600">{state.message}</p>
+      <AuthCard icon={MailX} title="Chưa xác nhận được" description={state.message} footer={backToLogin}>
         {state.code === 'expired_token' && <ResendBox email="" />}
-        <Link href="/login" className="text-sm font-medium text-indigo-600 hover:text-indigo-500">Về trang đăng nhập</Link>
-      </Card>
+      </AuthCard>
     );
   }
   return (
-    <Card>
-      <CheckCircle2 className="mx-auto h-12 w-12 text-green-600" />
-      <h2 className="text-2xl font-bold text-gray-900">Đã kích hoạt tài khoản</h2>
-      <p className="text-gray-600">
-        <b>{state.email}</b> đã được xác nhận.{' '}
-        {state.returnTo ? 'Đang đưa bạn quay lại Teamwo để đăng nhập…' : 'Bạn có thể đăng nhập ngay.'}
-      </p>
+    <AuthCard
+      icon={BadgeCheck}
+      title="Đã kích hoạt tài khoản"
+      description={
+        <>
+          <b className="break-all text-slate-800">{state.email}</b> đã được xác nhận.{' '}
+          {state.returnTo ? 'Đang đưa bạn quay lại Teamwo để đăng nhập…' : 'Bạn có thể đăng nhập ngay.'}
+        </>
+      }
+    >
       {state.returnTo ? (
         <Button className="w-full" onClick={() => { window.location.href = state.returnTo; }}>Quay lại Teamwo</Button>
       ) : (
         <Button asChild className="w-full"><Link href="/login">Đăng nhập</Link></Button>
       )}
-    </Card>
+    </AuthCard>
   );
 }
 
 function CheckInbox({ email }) {
   return (
-    <Card>
-      <MailCheck className="mx-auto h-12 w-12 text-indigo-600" />
-      <h2 className="text-2xl font-bold text-gray-900">Kiểm tra hộp thư</h2>
-      <p className="text-gray-600">
-        Đã gửi liên kết kích hoạt tới {email ? <b>{email}</b> : 'email của bạn'}. Mở email và bấm
-        <b> Xác nhận email</b> (hiệu lực 24 giờ). Không thấy thì xem cả thư mục Spam / Quảng cáo.
-      </p>
+    <AuthCard
+      icon={MailCheck}
+      title="Kiểm tra hộp thư"
+      description={
+        <>
+          Đã gửi liên kết kích hoạt tới {email ? <b className="break-all text-slate-800">{email}</b> : 'email của bạn'}. Mở
+          email và bấm <b className="text-slate-800">Xác nhận email</b> (hiệu lực 24 giờ). Không thấy thì xem cả thư mục
+          Spam / Quảng cáo.
+        </>
+      }
+      footer={backToLogin}
+    >
       <ResendBox email={email} />
-      <Link href="/login" className="text-sm font-medium text-indigo-600 hover:text-indigo-500">Về trang đăng nhập</Link>
-    </Card>
+    </AuthCard>
   );
 }
 
@@ -122,33 +134,29 @@ function ResendBox({ email: initial }) {
   }
 
   return (
-    <div className="w-full space-y-2">
+    <div className="w-full space-y-3">
       {!initial && (
-        <input
-          type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email đã đăng ký"
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-        />
+        <div className="space-y-1.5">
+          <Label htmlFor="resend-email" className="sr-only">Email đã đăng ký</Label>
+          <Input
+            id="resend-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email đã đăng ký"
+          />
+        </div>
       )}
       <Button variant="outline" className="w-full" disabled={busy || !email} onClick={resend}>
         {busy ? 'Đang gửi…' : 'Gửi lại email'}
       </Button>
-      {msg && <p className={`text-sm ${msg.ok ? 'text-green-700' : 'text-red-500'}`}>{msg.text}</p>}
+      {msg && (
+        <p role="status" className={`text-center text-sm ${msg.ok ? 'text-emerald-700' : 'text-red-600'}`}>{msg.text}</p>
+      )}
     </div>
-  );
-}
-
-function Card({ children }) {
-  return (
-    <div className="w-full max-w-md space-y-4 rounded-lg bg-white p-8 text-center shadow-md">{children}</div>
   );
 }
 
 export default function VerifyEmailPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <Suspense fallback={<Loader2 className="h-8 w-8 animate-spin text-indigo-600" />}>
-        <VerifyEmail />
-      </Suspense>
-    </div>
+    <Suspense fallback={<LoadingState fullPage />}>
+      <VerifyEmail />
+    </Suspense>
   );
 }

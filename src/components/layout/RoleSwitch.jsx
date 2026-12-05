@@ -15,7 +15,8 @@ export function useRoleSwitch() {
   const roles = session?.user?.roles || [];
   const current = session?.user?.role;
 
-  async function choose(role) {
+  /** `to` opens another page of that role than its dashboard (e.g. the topic form). */
+  async function choose(role, to) {
     if (busy) return;
     setBusy(true);
     try {
@@ -23,7 +24,7 @@ export function useRoleSwitch() {
         const next = await update({ switchRole: role });
         if (next?.user?.role !== role) return; // no longer granted: the session now shows what is
       }
-      window.location.assign(dashboardPath(role));
+      window.location.assign(to || dashboardPath(role));
     } finally {
       setBusy(false);
     }
@@ -32,12 +33,24 @@ export function useRoleSwitch() {
   return { roles, current, busy, choose };
 }
 
-export function RoleSwitch() {
+/**
+ * `glass` is the app's look; the plain default stays for the legacy navbar of the presenter
+ * screen and the student's live view.
+ */
+export function RoleSwitch({ glass = false, labels = ROLE_LABELS }) {
   const { roles, current, busy, choose } = useRoleSwitch();
   if (roles.length < 2) return null;
 
   return (
-    <div role="group" aria-label="Switch role" className="inline-flex overflow-hidden rounded-md border border-gray-200 text-sm">
+    <div
+      role="group"
+      aria-label={glass ? 'Đổi vai trò' : 'Switch role'}
+      className={
+        glass
+          ? 'inline-flex rounded-full border border-white/70 bg-white/50 p-0.5 text-xs shadow-sm sm:text-sm'
+          : 'inline-flex overflow-hidden rounded-md border border-gray-200 text-sm'
+      }
+    >
       {roles.map((r) => (
         <button
           key={r}
@@ -45,11 +58,17 @@ export function RoleSwitch() {
           disabled={busy}
           aria-pressed={r === current}
           onClick={() => choose(r)}
-          className={`px-3 py-1 font-medium transition-colors disabled:opacity-60 ${
-            r === current ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
-          }`}
+          className={
+            glass
+              ? `rounded-full px-3 py-1 font-semibold transition-colors disabled:opacity-60 ${
+                  r === current ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`
+              : `px-3 py-1 font-medium transition-colors disabled:opacity-60 ${
+                  r === current ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
+                }`
+          }
         >
-          {ROLE_LABELS[r] || r}
+          {labels[r] || r}
         </button>
       ))}
     </div>

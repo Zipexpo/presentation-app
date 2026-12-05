@@ -9,7 +9,7 @@ export async function GET() {
     try {
         const session = await getServerSession(authOptions);
         if (!session || session.user.role !== 'admin') {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+            return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 401 });
         }
 
         await connectToDB();
@@ -24,7 +24,7 @@ export async function GET() {
         return NextResponse.json(keys);
     } catch (error) {
         console.error('Error fetching API keys:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }
 
@@ -32,12 +32,12 @@ export async function POST(req) {
     try {
         const session = await getServerSession(authOptions);
         if (!session || session.user.role !== 'admin') {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+            return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 401 });
         }
 
         const { name, scopes } = await req.json();
         if (!name || typeof name !== 'string') {
-            return NextResponse.json({ error: 'Name is required' }, { status: 400 });
+            return NextResponse.json({ error: 'Vui lòng nhập tên.' }, { status: 400 });
         }
 
         await connectToDB();
@@ -49,7 +49,7 @@ export async function POST(req) {
         if (granted) {
             const bad = granted.filter((s) => !valid.includes(s));
             if (bad.length) {
-                return NextResponse.json({ error: `Unknown scope(s): ${bad.join(', ')}` }, { status: 400 });
+                return NextResponse.json({ error: `Quyền không hợp lệ: ${bad.join(', ')}` }, { status: 400 });
             }
         }
 
@@ -85,7 +85,7 @@ export async function POST(req) {
 
     } catch (error) {
         console.error('Error generating API key:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }
 
@@ -94,12 +94,12 @@ export async function PATCH(req) {
     try {
         const session = await getServerSession(authOptions);
         if (!session || session.user.role !== 'admin') {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+            return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 401 });
         }
 
         const { id, scopes } = await req.json();
         if (!id || !Array.isArray(scopes)) {
-            return NextResponse.json({ error: 'id and scopes[] are required' }, { status: 400 });
+            return NextResponse.json({ error: 'Thiếu id hoặc danh sách quyền (scopes).' }, { status: 400 });
         }
 
         await connectToDB();
@@ -107,20 +107,20 @@ export async function PATCH(req) {
         const valid = ApiKey.ALL_SCOPES.map((s) => s.id);
         const bad = scopes.filter((s) => !valid.includes(s));
         if (bad.length) {
-            return NextResponse.json({ error: `Unknown scope(s): ${bad.join(', ')}` }, { status: 400 });
+            return NextResponse.json({ error: `Quyền không hợp lệ: ${bad.join(', ')}` }, { status: 400 });
         }
 
         const updated = await ApiKey.findByIdAndUpdate(id, { scopes }, { new: true })
             .select('-keyHash')
             .lean();
         if (!updated) {
-            return NextResponse.json({ error: 'API Key not found' }, { status: 404 });
+            return NextResponse.json({ error: 'Không tìm thấy API key.' }, { status: 404 });
         }
 
         return NextResponse.json({ success: true, record: updated });
     } catch (error) {
         console.error('Error updating API key scopes:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }
 
@@ -128,26 +128,26 @@ export async function DELETE(req) {
     try {
         const session = await getServerSession(authOptions);
         if (!session || session.user.role !== 'admin') {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+            return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 401 });
         }
 
         const url = new URL(req.url);
         const id = url.searchParams.get('id');
 
         if (!id) {
-            return NextResponse.json({ error: 'API Key ID is required' }, { status: 400 });
+            return NextResponse.json({ error: 'Thiếu mã API key.' }, { status: 400 });
         }
 
         await connectToDB();
 
         const deleted = await ApiKey.findByIdAndDelete(id);
         if (!deleted) {
-             return NextResponse.json({ error: 'API Key not found' }, { status: 404 });
+             return NextResponse.json({ error: 'Không tìm thấy API key.' }, { status: 404 });
         }
 
         return NextResponse.json({ success: true });
     } catch (error) {
         console.error('Error revoking API key:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }

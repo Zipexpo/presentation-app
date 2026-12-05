@@ -8,7 +8,7 @@ import bcrypt from 'bcryptjs';
 export async function POST(request) {
     const session = await getServerSession(authOptions);
     if (!session) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        return NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 });
     }
 
     try {
@@ -22,7 +22,7 @@ export async function POST(request) {
         const user = await User.findById(session.user.id);
 
         if (!user) {
-            return NextResponse.json({ error: 'User not found' }, { status: 404 });
+            return NextResponse.json({ error: 'Không tìm thấy người dùng.' }, { status: 404 });
         }
 
         // The current password may be skipped only for the forced first-login change the database
@@ -32,7 +32,7 @@ export async function POST(request) {
         if (!skipCheck) {
             const isValid = await bcrypt.compare(currentPassword, user.password);
             if (!isValid) {
-                return NextResponse.json({ error: 'Incorrect current password' }, { status: 400 });
+                return NextResponse.json({ error: 'Mật khẩu hiện tại không đúng.' }, { status: 400 });
             }
         }
 
@@ -46,10 +46,10 @@ export async function POST(request) {
         const { sendPasswordChangedEmail } = await import('@/lib/email');
         await sendPasswordChangedEmail(user.email, user.name);
 
-        return NextResponse.json({ success: true, message: 'Password updated successfully' });
+        return NextResponse.json({ success: true, message: 'Đã đổi mật khẩu.' });
 
     } catch (error) {
         console.error('Password change error:', error);
-        return NextResponse.json({ error: 'Server error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }

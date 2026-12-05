@@ -1,30 +1,34 @@
 'use client';
+import { PlayCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Panel } from '@/components/app/Panel';
+import { EmptyState } from '@/components/app/EmptyState';
 
 export function SessionList({ onSelectSession }) {
     // Placeholder data
     const sessions = [
-        { id: '1', name: 'Demo Session', code: '1234' }
+        { id: '1', name: 'Phiên thuyết trình mẫu', code: '1234' }
     ];
 
     return (
-        <div className="space-y-4">
-            <h2 className="text-xl font-semibold">Active Sessions</h2>
+        <Panel title="Phiên đang diễn ra" icon={PlayCircle}>
             {sessions.length === 0 ? (
-                <p className="text-gray-500">No active sessions found.</p>
+                <EmptyState icon={PlayCircle} title="Chưa có phiên thuyết trình nào đang diễn ra" />
             ) : (
-                <div className="grid gap-4">
+                <ul className="grid gap-3">
                     {sessions.map(session => (
-                        <div key={session.id} className="p-4 border rounded-lg flex justify-between items-center bg-white shadow-sm">
-                            <div>
-                                <h3 className="font-bold">{session.name}</h3>
-                                <p className="text-sm text-gray-500">Code: {session.code}</p>
+                        <li key={session.id} className="ui-subtle flex flex-wrap items-center justify-between gap-3 p-4">
+                            <div className="min-w-0">
+                                <h3 className="font-semibold text-slate-900">{session.name}</h3>
+                                <p className="text-sm text-slate-500">
+                                    Mã phiên: <span className="font-mono text-slate-700">{session.code}</span>
+                                </p>
                             </div>
-                            <Button onClick={() => onSelectSession(session)}>Manage</Button>
-                        </div>
+                            <Button onClick={() => onSelectSession(session)}>Quản lý</Button>
+                        </li>
                     ))}
-                </div>
+                </ul>
             )}
-        </div>
+        </Panel>
     );
 }

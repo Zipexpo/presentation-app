@@ -3,7 +3,9 @@
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
+import { LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { AuthCard } from '@/components/app/AuthCard'
 
 export default function LogoutPage() {
   const { status } = useSession()
@@ -20,23 +22,15 @@ export default function LogoutPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <div className="max-w-md w-full bg-white p-6 rounded-lg shadow text-center space-y-4">
-        <h1 className="text-2xl font-bold">Sign out</h1>
-        <p className="text-gray-600">
-          Are you sure you want to sign out of your account?
-        </p>
-        <div className="flex justify-center gap-4 mt-4">
-          <Button variant="outline" onClick={() => router.back()}>
-            Cancel
-          </Button>
-          <Button variant="destructive" onClick={handleSignOut}>
-            Sign out
-          </Button>
-        </div>
+    <AuthCard icon={LogOut} title="Đăng xuất" description="Bạn có chắc muốn đăng xuất khỏi tài khoản?">
+      <div className="grid grid-cols-2 gap-3">
+        <Button variant="outline" onClick={() => router.back()}>
+          Hủy
+        </Button>
+        <Button variant="destructive" onClick={handleSignOut}>
+          Đăng xuất
+        </Button>
       </div>
-    </div>
+    </AuthCard>
   )
 }
-
-

@@ -11,14 +11,14 @@ import { tempPassword } from '@/lib/tempPassword';
 export async function POST(request) {
     const session = await getServerSession(authOptions);
     if (!session || session.user.role !== 'teacher') {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        return NextResponse.json({ error: 'Bạn không có quyền thực hiện thao tác này.' }, { status: 401 });
     }
 
     try {
         const { userId, classId } = await request.json();
 
         if (!userId || !classId) {
-            return NextResponse.json({ error: 'Missing userId or classId' }, { status: 400 });
+            return NextResponse.json({ error: 'Thiếu thông tin sinh viên hoặc lớp học.' }, { status: 400 });
         }
 
         await connectToDB();
@@ -26,7 +26,7 @@ export async function POST(request) {
         // Verify teacher owns the class
         const classDoc = await Class.findOne({ _id: classId, teacherId: session.user.id });
         if (!classDoc) {
-            return NextResponse.json({ error: 'Class not found or unauthorized' }, { status: 404 });
+            return NextResponse.json({ error: 'Không tìm thấy lớp học, hoặc lớp không thuộc quyền của bạn.' }, { status: 404 });
         }
 
         // Only a student of this class, looked up by the id stored on the class rather than the
@@ -35,7 +35,7 @@ export async function POST(request) {
         const studentId = classDoc.students.find((id) => String(id) === String(userId));
         const user = studentId ? await User.findById(studentId) : null;
         if (!user || user.role !== 'student') {
-            return NextResponse.json({ error: 'Student not found in this class' }, { status: 404 });
+            return NextResponse.json({ error: 'Không tìm thấy sinh viên này trong lớp.' }, { status: 404 });
         }
 
         // Generate a new temporary password
@@ -58,11 +58,11 @@ export async function POST(request) {
             await user.save();
             return NextResponse.json({ success: true });
         } else {
-            return NextResponse.json({ error: 'Failed to send email: ' + emailResult.error }, { status: 500 });
+            return NextResponse.json({ error: 'Không gửi được email: ' + emailResult.error }, { status: 500 });
         }
 
     } catch (error) {
         console.error('Resend email error:', error);
-        return NextResponse.json({ error: 'Server error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }
