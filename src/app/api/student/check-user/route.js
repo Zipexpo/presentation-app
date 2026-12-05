@@ -1,11 +1,23 @@
 import { NextResponse } from 'next/server';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { connectToDB } from '@/lib/db';
 import User from '@/models/User';
 import Topic from '@/models/Topic';
 import Class from '@/models/Class';
 
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export async function GET(request) {
     try {
+        // The answer holds names, e-mails and MSSV. Anyone could ask before (?name=. listed ten
+        // accounts of any role), so it now needs a signed-in user and only finds students, the
+        // people a group can add.
+        const session = await getServerSession(authOptions);
+        if (!session?.user?.id) {
+            return NextResponse.json({ error: 'Bạn cần đăng nhập.' }, { status: 401 });
+        }
+
         const { searchParams } = new URL(request.url);
         const studentId = searchParams.get('studentId');
         const email = searchParams.get('email');
@@ -13,16 +25,21 @@ export async function GET(request) {
         const name = searchParams.get('name');
 
         if (!studentId && !email && !name) {
-            return NextResponse.json({ error: 'Missing query' }, { status: 400 });
+            return NextResponse.json({ error: 'Nhập nội dung cần tìm.' }, { status: 400 });
         }
 
         await connectToDB();
 
-        const query = {};
-        if (studentId) query.studentId = studentId;
-        if (email) query.email = email;
+        const query = { role: 'student' };
+        if (studentId) query.studentId = studentId.trim();
+        if (email) query.email = email.trim();
         if (name) {
-            query.name = { $regex: name, $options: 'i' }; // Case-insensitive regex
+            // Matched as plain text: a raw "(" used to crash the query and "." matched everyone.
+            const text = name.trim().slice(0, 100);
+            if (text.length < 2) {
+                return NextResponse.json({ found: false, users: [] });
+            }
+            query.name = { $regex: escapeRegex(text), $options: 'i' };
         }
 
         // Restriction Logic
@@ -54,6 +71,6 @@ export async function GET(request) {
 
     } catch (error) {
         console.error('Check user error:', error);
-        return NextResponse.json({ error: 'Server error' }, { status: 500 });
+        return NextResponse.json({ error: 'Lỗi máy chủ. Vui lòng thử lại.' }, { status: 500 });
     }
 }
