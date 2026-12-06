@@ -5,12 +5,13 @@ import { useParams, useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Star, MessageSquare, Check, RefreshCw, Loader2, Video, FileText, Code, ExternalLink, X, Maximize2, Link as LinkIcon, Pencil, Trash2, Pause } from 'lucide-react'
+import { Star, MessageSquare, Check, RefreshCw, Loader2, Video, FileText, Code, ExternalLink, X, ArrowDown, Link as LinkIcon, Pencil, Trash2, Pause } from 'lucide-react'
 import { useSession } from 'next-auth/react'
 import StudentTimer from '@/components/student/StudentTimer'
 import { getEmbedUrl, isEmbeddable } from '@/lib/utils'
 import { subscribeTopic, startHeartbeat } from '@/lib/realtime'
 import RubricMatrix from '@/components/live/RubricMatrix'
+import MaterialViewer from '@/components/live/MaterialViewer'
 import { rubricTable, surveyMaxScore, formatScore, scoreKeys } from '@/lib/rubricScoring'
 
 export default function StudentLivePage() {
@@ -25,8 +26,12 @@ export default function StudentLivePage() {
     const [scoreSuccess, setScoreSuccess] = useState(false)
     const [commentSuccess, setCommentSuccess] = useState(false)
 
-    // Viewer State
-    const [activeResource, setActiveResource] = useState(null);
+    // Viewer State: the material open in the viewer, by url. Wide screens show it beside the
+    // form; narrower ones inside the Materials card.
+    const [viewing, setViewing] = useState(null);
+    const [isWide, setIsWide] = useState(false);
+    // "Next unscored" and a send with criteria left: the rubric criterion to bring into view.
+    const [reveal, setReveal] = useState(null); // { key, n }
 
     // Form State
     const [scores, setScores] = useState({}) // { [label]: number }
@@ -108,7 +113,8 @@ export default function StudentLivePage() {
                         setScores({});
                         setShowMissing(false);
                         setComment('');
-                        setActiveResource(null); // Reset viewer
+                        setViewing(null); // Close the viewer
+                        setReveal(null);
                         prevProjectIdRef.current = pid;
                         setMyReviews([]); // Clear reviews for new project
                     }
@@ -146,6 +152,46 @@ export default function StudentLivePage() {
         fetchMyReviews();
     }, [liveState?.currentProject?._id, guestId, status, fetchMyReviews]);
 
+    // Wide screens (lg and up) open materials in a panel beside the form.
+    useEffect(() => {
+        const query = window.matchMedia('(min-width: 1024px)');
+        const update = () => setIsWide(query.matches);
+        update();
+        query.addEventListener('change', update);
+        return () => query.removeEventListener('change', update);
+    }, []);
+
+    // Where the sticky header ends on screen, as --live-top on the page: the viewer panel and the
+    // rubric's level names sit just below it. The site's navigation bar above the header scrolls
+    // away, so this changes while scrolling until the header sticks. Set on the element directly,
+    // not through state, so scrolling does not re-render the page.
+    const stopHeaderWatch = useRef(null);
+    const headerRef = useCallback((el) => {
+        stopHeaderWatch.current?.();
+        stopHeaderWatch.current = null;
+        if (!el) return;
+        const root = el.parentElement;
+        let frame = 0;
+        let last = '';
+        const update = () => {
+            frame = 0;
+            const top = `${Math.max(0, Math.round(el.getBoundingClientRect().bottom))}px`;
+            if (top !== last) root.style.setProperty('--live-top', (last = top));
+        };
+        const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+        update();
+        const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+        resize?.observe(el);
+        window.addEventListener('scroll', schedule, { passive: true });
+        window.addEventListener('resize', schedule);
+        stopHeaderWatch.current = () => {
+            resize?.disconnect();
+            window.removeEventListener('scroll', schedule);
+            window.removeEventListener('resize', schedule);
+            if (frame) cancelAnimationFrame(frame);
+        };
+    }, []);
+
     // PRE-CALCULATE CONFIG & GROUPS (Must be before early returns)
     let config = liveState?.config;
     let currentProject = liveState?.currentProject;
@@ -161,6 +207,26 @@ export default function StudentLivePage() {
             };
         }
     }
+
+    // The project's materials, and the ones that open in the viewer.
+    const materials = useMemo(() => {
+        const p = currentProject;
+        if (!p) return [];
+        return [
+            { url: p.videoLink, label: 'Video Submission', icon: Video, color: 'text-red-500', bg: 'bg-red-50' },
+            { url: p.presentationLink, label: 'Presentation Slides', icon: FileText, color: 'text-orange-500', bg: 'bg-orange-50' },
+            { url: p.sourceCodeLink, label: 'Source Code', icon: Code, color: 'text-slate-600', bg: 'bg-slate-100' },
+            ...(p.resources?.map(r => ({ ...r, label: r.label || r.name, icon: LinkIcon, color: 'text-blue-500', bg: 'bg-blue-50' })) || []),
+            ...(p.additionalMaterials?.map(m => ({ url: m.url, label: m.label, icon: LinkIcon, color: 'text-yellow-500', bg: 'bg-yellow-50' })) || [])
+        ].filter(r => r.url).map(r => {
+            let viewable = false;
+            try { viewable = isEmbeddable(r.url, r.type); } catch { /* a malformed link: open it in a new tab instead */ }
+            return { ...r, viewable };
+        });
+    }, [currentProject]);
+    const viewable = useMemo(() => materials.filter(m => m.viewable), [materials]);
+    const viewingMaterial = viewable.find(m => m.url === viewing) || null;
+    const sideOpen = isWide && !!viewingMaterial; // the panel beside the form is open
 
     const groupedQuestions = useMemo(() => {
         const qs = config?.surveyQuestions || [];
@@ -201,17 +267,25 @@ export default function StudentLivePage() {
     const missingNow = showMissing && rubricLeft > 0;
     const nameNeeded = nameMissing && status === 'unauthenticated' && !guestName.trim();
 
+    const showCriterion = (key) => setReveal(prev => ({ key, n: (prev?.n || 0) + 1 }));
+    // The next unscored criterion after the one shown last, wrapping round to the first.
+    const revealNext = () => {
+        const n = rubricKeys.length;
+        const from = reveal ? rubricKeys.indexOf(reveal.key) : -1;
+        for (let step = 1; step <= n; step++) {
+            const key = rubricKeys[(from + step + n) % n];
+            if (typeof scores[key] !== 'number') return showCriterion(key);
+        }
+    };
+
     const submitScores = async (e) => {
         e.preventDefault();
         if (!liveState?.currentProject?._id) return;
 
-        if (rubricKeys.some(key => typeof scores[key] !== 'number')) {
+        const firstUnscored = rubricKeys.find(key => typeof scores[key] !== 'number');
+        if (firstUnscored !== undefined) {
             setShowMissing(true);
-            // The first unscored criterion that is on screen (phones and wide screens render different copies).
-            setTimeout(() => {
-                const first = [...document.querySelectorAll('[data-unscored="true"]')].find(el => el.offsetParent !== null);
-                first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }, 50);
+            showCriterion(firstUnscored);
             return;
         }
         setShowMissing(false);
@@ -371,7 +445,7 @@ export default function StudentLivePage() {
     return (
         <div className="min-h-screen pb-20 bg-slate-50/50">
             {/* Header */}
-            <div className="bg-white/80 backdrop-blur-md border-b border-white/60 sticky top-0 z-20 px-4 py-3 shadow-sm transition-all">
+            <div ref={headerRef} className="bg-white/80 backdrop-blur-md border-b border-white/60 sticky top-0 z-20 px-4 py-3 shadow-sm transition-all">
                 <div className="max-w-7xl mx-auto flex items-center justify-between">
                     <div>
                         <div className="text-xs text-blue-600 font-bold uppercase tracking-wider flex items-center gap-2">
@@ -393,11 +467,22 @@ export default function StudentLivePage() {
                 </div>
             </div>
 
-            <main className="max-w-7xl mx-auto p-4 md:p-6 lg:p-8 mt-4">
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
+            {/* Wide screens: the open material fills the left half, the form scrolls beside it */}
+            {sideOpen && (
+                <MaterialViewer
+                    material={viewingMaterial}
+                    materials={viewable}
+                    onPick={setViewing}
+                    onClose={() => setViewing(null)}
+                />
+            )}
 
-                    {/* LEFT COLUMN: Context & Materials (Sticky on Desktop) */}
-                    <div className="lg:col-span-5 xl:col-span-4 space-y-6 lg:sticky lg:top-24 h-fit">
+            <main className={`max-w-7xl mx-auto p-4 md:p-6 lg:p-8 mt-4 ${sideOpen ? 'lg:ml-[50vw]' : ''}`}>
+                <div className="space-y-6 lg:space-y-8">
+
+                    {/* CONTEXT: presenters and materials. Wide screens set the two side by side above the
+                        form, so the grading form gets the page's full width. */}
+                    <div className={`grid grid-cols-1 gap-6 ${sideOpen ? '' : 'lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)]'}`}>
                         {/* Timer Mobile */}
                         {liveState.session.startTime && (
                             <div className="font-mono text-2xl font-bold text-slate-700 sm:hidden text-center glass-card p-2 mb-4">
@@ -425,12 +510,12 @@ export default function StudentLivePage() {
                                 </h3>
                             </div>
 
-                            {/* Resource Viewer */}
-                            {activeResource && (
+                            {/* Resource Viewer: narrower screens play the material inside this card */}
+                            {!isWide && viewingMaterial && (
                                 <div className="mb-4 bg-slate-900 rounded-xl overflow-hidden relative group shadow-2xl ring-4 ring-slate-100/50">
                                     <div className="aspect-video w-full">
                                         <iframe
-                                            src={getEmbedUrl(activeResource.url, activeResource.type)}
+                                            src={getEmbedUrl(viewingMaterial.url, viewingMaterial.type)}
                                             className="w-full h-full"
                                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                                             allowFullScreen
@@ -439,12 +524,12 @@ export default function StudentLivePage() {
                                         />
                                     </div>
                                     <div className="bg-slate-900/90 text-white text-xs p-2 flex justify-between items-center absolute top-0 w-full opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <span className="truncate font-medium px-2">{activeResource.label}</span>
+                                        <span className="truncate font-medium px-2">{viewingMaterial.label}</span>
                                         <Button
                                             size="icon"
                                             variant="ghost"
                                             className="h-6 w-6 text-white hover:bg-white/20 rounded-full"
-                                            onClick={() => setActiveResource(null)}
+                                            onClick={() => setViewing(null)}
                                         >
                                             <X className="w-3 h-3" />
                                         </Button>
@@ -452,55 +537,46 @@ export default function StudentLivePage() {
                                 </div>
                             )}
 
-                            <div className="space-y-2">
-                                {[
-                                    { url: currentProject.videoLink, label: 'Video Submission', icon: Video, color: 'text-red-500', bg: 'bg-red-50' },
-                                    { url: currentProject.presentationLink, label: 'Presentation Slides', icon: FileText, color: 'text-orange-500', bg: 'bg-orange-50' },
-                                    { url: currentProject.sourceCodeLink, label: 'Source Code', icon: Code, color: 'text-slate-600', bg: 'bg-slate-100' },
-                                    ...(currentProject.resources?.map(r => ({ ...r, label: r.label || r.name, icon: LinkIcon, color: 'text-blue-500', bg: 'bg-blue-50' })) || []),
-                                    ...(currentProject.additionalMaterials?.map(m => ({ url: m.url, label: m.label, icon: LinkIcon, color: 'text-yellow-500', bg: 'bg-yellow-50' })) || [])
-                                ].filter(r => r.url).map((res, i) => (
-                                    <div key={i} className={`flex items-center justify-between p-3 rounded-xl border transition-all ${activeResource?.url === res.url ? 'bg-blue-50/80 border-blue-200 shadow-inner' : 'bg-white/60 border-transparent hover:bg-white hover:border-slate-200 hover:shadow-sm'}`}>
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <div className={`p-2 rounded-lg ${res.bg} ${res.color} shadow-sm`}>
-                                                <res.icon className="w-4 h-4" />
+                            <div className={`space-y-2 ${sideOpen ? '' : 'lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0'}`}>
+                                {materials.map((res, i) => {
+                                    const open = viewing === res.url;
+                                    return (
+                                        <div key={i} className={`flex items-center justify-between gap-2 p-3 rounded-xl border transition-all ${open ? 'bg-blue-50/80 border-blue-200 shadow-inner' : 'bg-white/60 border-transparent hover:bg-white hover:border-slate-200 hover:shadow-sm'}`}>
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <div className={`p-2 rounded-lg ${res.bg} ${res.color} shadow-sm`}>
+                                                    <res.icon className="w-4 h-4" />
+                                                </div>
+                                                <span className="text-sm font-semibold text-slate-700 truncate" title={res.label || 'Resource'}>{res.label || 'Resource'}</span>
                                             </div>
-                                            <span className="text-sm font-semibold text-slate-700 truncate">{res.label || 'Resource'}</span>
+                                            <div className="flex shrink-0 gap-1">
+                                                {res.viewable && (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="secondary"
+                                                        className={`h-8 text-xs font-medium rounded-lg ${open ? 'bg-blue-200/50 text-blue-700' : ''}`}
+                                                        onClick={() => setViewing(open ? null : res.url)}
+                                                    >
+                                                        {open ? 'Close' : 'View'}
+                                                    </Button>
+                                                )}
+                                                <a href={res.url} target="_blank" rel="noopener noreferrer" title="Open in new tab" className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white text-slate-400 hover:text-blue-600 transition-colors border border-transparent hover:border-slate-100 hover:shadow-sm">
+                                                    <ExternalLink className="w-4 h-4" />
+                                                </a>
+                                            </div>
                                         </div>
-                                        <div className="flex gap-1">
-                                            {isEmbeddable(res.url) && (
-                                                <Button
-                                                    size="sm"
-                                                    variant="secondary"
-                                                    className={`h-8 text-xs font-medium rounded-lg ${activeResource?.url === res.url ? 'bg-blue-200/50 text-blue-700' : ''}`}
-                                                    onClick={() => setActiveResource(activeResource?.url === res.url ? null : res)}
-                                                >
-                                                    {activeResource?.url === res.url ? 'Close' : 'View'}
-                                                </Button>
-                                            )}
-                                            <a href={res.url} target="_blank" rel="noopener noreferrer" className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white text-slate-400 hover:text-blue-600 transition-colors border border-transparent hover:border-slate-100 hover:shadow-sm">
-                                                <ExternalLink className="w-4 h-4" />
-                                            </a>
-                                        </div>
+                                    );
+                                })}
+                                {materials.length === 0 && (
+                                    <div className="text-center py-8 text-slate-400 text-sm italic border-dashed border-2 border-slate-200 rounded-xl bg-slate-50/50 lg:col-span-2">
+                                        No materials available for this project.
                                     </div>
-                                ))}
-                                {[
-                                    { url: currentProject.videoLink },
-                                    { url: currentProject.presentationLink },
-                                    { url: currentProject.sourceCodeLink },
-                                    ...(currentProject.resources || []),
-                                    ...(currentProject.additionalMaterials || [])
-                                ].every(r => !r.url) && (
-                                        <div className="text-center py-8 text-slate-400 text-sm italic border-dashed border-2 border-slate-200 rounded-xl bg-slate-50/50">
-                                            No materials available for this project.
-                                        </div>
-                                    )}
+                                )}
                             </div>
                         </div>
                     </div>
 
-                    {/* RIGHT COLUMN: Grading Form & Comments */}
-                    <div className="lg:col-span-7 xl:col-span-8 space-y-8">
+                    {/* GRADING FORM & COMMENTS */}
+                    <div className="space-y-8">
 
                         {/* 1. GRADING FORM */}
                         <form id="grading-form" onSubmit={submitScores} className="space-y-6">
@@ -524,6 +600,7 @@ export default function StudentLivePage() {
                                                         scores={scores}
                                                         onScore={(key, value) => setScores(prev => ({ ...prev, [key]: value }))}
                                                         showMissing={showMissing}
+                                                        reveal={reveal}
                                                         className="md:col-span-2"
                                                         style={{ animationDelay: `${idx * 50}ms` }}
                                                     />
@@ -660,10 +737,42 @@ export default function StudentLivePage() {
                                 )}
                             </div>
 
+                            {/* Wider screens: rubric progress and the total stay in view while scrolling the form */}
+                            {rubricKeys.length > 0 && (
+                                <div className="sticky bottom-4 z-20 hidden md:block">
+                                    <div className={`flex items-center gap-4 rounded-2xl border px-4 py-3 shadow-lg backdrop-blur-md ${missingNow ? 'border-red-200 bg-red-50/95' : 'border-slate-200 bg-white/95'}`}>
+                                        <div className="min-w-0 flex-1">
+                                            <div className={`text-sm ${missingNow ? 'font-semibold text-red-700' : rubricLeft > 0 ? 'text-slate-600' : 'font-semibold text-emerald-700'}`}>
+                                                {missingNow
+                                                    ? `Score every rubric criterion first (${rubricLeft} left).`
+                                                    : rubricLeft > 0
+                                                        ? `Rubric: ${rubricKeys.length - rubricLeft} of ${rubricKeys.length} criteria scored`
+                                                        : `Rubric: all ${rubricKeys.length} criteria scored`}
+                                            </div>
+                                            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200/80" aria-hidden="true">
+                                                <div
+                                                    className={`h-full rounded-full transition-all duration-300 ${rubricLeft === 0 ? 'bg-emerald-500' : missingNow ? 'bg-red-400' : 'bg-amber-400'}`}
+                                                    style={{ width: `${((rubricKeys.length - rubricLeft) / rubricKeys.length) * 100}%` }}
+                                                />
+                                            </div>
+                                        </div>
+                                        {rubricLeft > 0 && (
+                                            <Button type="button" variant="outline" size="sm" onClick={revealNext} className="h-9 shrink-0 rounded-lg font-semibold">
+                                                Next unscored <ArrowDown className="ml-1 h-4 w-4" />
+                                            </Button>
+                                        )}
+                                        <div className="shrink-0 text-right">
+                                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total</div>
+                                            <div className="font-mono text-lg font-bold leading-tight text-slate-900">{scoreOutOf10} / 10</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Score Submit Button */}
                             <div className="pt-4 border-t border-slate-200">
                                 {rubricKeys.length > 0 && (
-                                    <div className={`mb-4 flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm ${missingNow ? 'bg-red-50 text-red-700' : 'bg-slate-100/80 text-slate-600'}`}>
+                                    <div className={`mb-4 flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm md:hidden ${missingNow ? 'bg-red-50 text-red-700' : 'bg-slate-100/80 text-slate-600'}`}>
                                         <span>{missingNow ? `Score every rubric criterion first (${rubricLeft} left).` : `Rubric: ${rubricKeys.length - rubricLeft} of ${rubricKeys.length} criteria scored`}</span>
                                         <span className="shrink-0 font-mono font-bold text-slate-800">{scoreOutOf10} / 10</span>
                                     </div>
