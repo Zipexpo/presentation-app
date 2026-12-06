@@ -270,6 +270,34 @@ export default function StudentLivePage() {
     const scoreOutOf10 = maxScore > 0 ? formatScore((scoreSum / maxScore) * 10) : formatScore(0);
     const missingNow = showMissing && rubricLeft > 0;
     const nameNeeded = nameMissing && status === 'unauthenticated' && !guestName.trim();
+    // This grader's form has something to answer. Nothing: the session is only for looking here,
+    // so the form and its send button stay away and the comment box below stands on its own.
+    const canScore = formNames.size > 0;
+
+    // Who an answer is signed with. It sits in the form while there is one, and moves to the
+    // comment box when there is not, so a guest still has somewhere to put their name.
+    const signedBy = status === 'authenticated' ? (
+        <div className="text-xs text-center text-slate-500 font-medium">
+            Submitting as <span className="font-bold text-blue-600">{session?.user?.name}</span>
+        </div>
+    ) : (
+        <div className={`p-3 rounded-lg border ${nameNeeded ? 'bg-red-50 border-red-300 ring-2 ring-red-100' : 'bg-amber-50 border-amber-200'}`}>
+            <Label htmlFor="guest-name" className={`text-xs font-bold uppercase mb-1 block ${nameNeeded ? 'text-red-700' : 'text-amber-800'}`}>Your Name (Required)</Label>
+            <Input
+                id="guest-name"
+                ref={guestNameRef}
+                placeholder="Enter your name..."
+                value={guestName}
+                onChange={(e) => {
+                    setGuestName(e.target.value);
+                    localStorage.setItem('presentation_guest_name', e.target.value);
+                }}
+                aria-invalid={nameNeeded || undefined}
+                className="bg-white border-amber-300 focus:ring-amber-500/20 text-amber-900 placeholder:text-amber-400/70"
+            />
+            {nameNeeded && <p className="mt-1.5 text-xs font-semibold text-red-600">Enter your name before submitting.</p>}
+        </div>
+    );
 
     const showCriterion = (key) => setReveal(prev => ({ key, n: (prev?.n || 0) + 1 }));
     // The next unscored criterion after the one shown last, wrapping round to the first.
@@ -582,7 +610,8 @@ export default function StudentLivePage() {
                     {/* GRADING FORM & COMMENTS */}
                     <div className="space-y-8">
 
-                        {/* 1. GRADING FORM */}
+                        {/* 1. GRADING FORM (only when this grader has something to answer) */}
+                        {canScore && (
                         <form id="grading-form" onSubmit={submitScores} className="space-y-6">
                             <div className="flex items-center gap-2 mb-2 lg:hidden">
                                 <div className="h-px bg-slate-200 flex-1"></div>
@@ -781,30 +810,7 @@ export default function StudentLivePage() {
                                         <span className="shrink-0 font-mono font-bold text-slate-800">{scoreOutOf10} / 10</span>
                                     </div>
                                 )}
-                                <div className="mb-4">
-                                    {status === 'authenticated' ? (
-                                        <div className="text-xs text-center text-slate-500 font-medium">
-                                            Submitting as <span className="font-bold text-blue-600">{session?.user?.name}</span>
-                                        </div>
-                                    ) : (
-                                        <div className={`p-3 rounded-lg border ${nameNeeded ? 'bg-red-50 border-red-300 ring-2 ring-red-100' : 'bg-amber-50 border-amber-200'}`}>
-                                            <Label htmlFor="guest-name" className={`text-xs font-bold uppercase mb-1 block ${nameNeeded ? 'text-red-700' : 'text-amber-800'}`}>Your Name (Required)</Label>
-                                            <Input
-                                                id="guest-name"
-                                                ref={guestNameRef}
-                                                placeholder="Enter your name..."
-                                                value={guestName}
-                                                onChange={(e) => {
-                                                    setGuestName(e.target.value);
-                                                    localStorage.setItem('presentation_guest_name', e.target.value);
-                                                }}
-                                                aria-invalid={nameNeeded || undefined}
-                                                className="bg-white border-amber-300 focus:ring-amber-500/20 text-amber-900 placeholder:text-amber-400/70"
-                                            />
-                                            {nameNeeded && <p className="mt-1.5 text-xs font-semibold text-red-600">Enter your name before submitting.</p>}
-                                        </div>
-                                    )}
-                                </div>
+                                <div className="mb-4">{signedBy}</div>
                                 <Button
                                     type="submit"
                                     size="lg"
@@ -816,6 +822,7 @@ export default function StudentLivePage() {
                                 </Button>
                             </div>
                         </form>
+                        )}
 
                         {/* Phones: progress, total and sending stay in reach while scrolling the rubric */}
                         {rubricKeys.length > 0 && (
@@ -838,6 +845,7 @@ export default function StudentLivePage() {
                         {/* 2. COMMENT / QUESTION SECTION */}
                         {(config?.allowComments !== false) && (
                             <div className="glass-card p-6 border-t-4 border-t-purple-500 shadow-md">
+                                {!canScore && status !== 'authenticated' && <div className="mb-4">{signedBy}</div>}
                                 <div className="flex items-center justify-between mb-4">
                                     <Label className="flex items-center gap-2 text-base font-bold text-slate-800">
                                         <div className="p-1.5 bg-purple-100 text-purple-600 rounded-lg"><MessageSquare className="w-4 h-4" /></div>

@@ -96,10 +96,14 @@ export function isEvaluator(grading, email) {
 
 /**
  * The form a grader uses: 'special' for a designated evaluator, 'survey' for anyone else signed
- * in, and for guests if the session lets them; null when this grader cannot score here.
+ * in, and for guests if the session lets them; null when this grader cannot score here, the main
+ * form having nothing to answer among the reasons.
  */
 export function graderForm(grading, { signedIn, email }) {
   if (signedIn && isEvaluator(grading, email)) return 'special';
+  // A session whose main form has nothing to answer is only for looking, for everyone but its
+  // designated evaluators: no form to hand out, so nobody is told to ask their teacher for one.
+  if (!hasQuestions(formQuestions(grading, 'survey'))) return null;
   if (signedIn || gradingSettings(grading).allowGuest) return 'survey';
   return null;
 }
