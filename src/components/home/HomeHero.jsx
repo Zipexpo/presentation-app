@@ -1,14 +1,12 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Sparkles } from 'lucide-react';
-import { AlphaVideo } from '@/components/home/AlphaVideo';
 import { HomeActions } from '@/components/home/HomeActions';
 
 /*
- * The illustration (public/landing/backdrop.webp, 1672 × 941) is shown whole. Everything that moves
- * is a layer on top of it. Positions are percentages of the picture, so each glow stays on its
- * doodle at every screen size.
+ * The illustration (public/landing/backdrop.webp, 1672 × 941) is shown whole, with the text in its
+ * empty middle. Everything that moves is a layer on top of it. Positions are percentages of the
+ * picture, so each glow stays on its doodle at every screen size.
  */
 
 /** Soft halos that pulse over the picture's stars, hearts, tick bubble and upload cloud. */
@@ -92,24 +90,15 @@ export function HomeHero() {
   return (
     <section ref={heroRef} className="home-hero" aria-labelledby="home-title">
       <div className="home-hero-copy">
-        <p className="home-chip home-rise" style={{ '--d': '0.05s' }}>
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          Lên lịch · Nộp bài · Chấm điểm trực tiếp
-        </p>
-        <h1 id="home-title" className="home-title home-rise" style={{ '--d': '0.15s' }}>
-          Thuyết trình trên lớp,{' '}
-          <span className="home-gradient-text home-underlined">
-            gọn gàng
-            <svg className="home-squiggle" viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M3 13C40 5 80 4 110 9s60 9 87-4" pathLength="100" />
-            </svg>
-          </span>{' '}
-          <span className="home-gradient-text">từ đầu đến cuối</span>
+        {/* &nbsp; keeps two-syllable words such as "đánh giá" on one line. */}
+        <h1 id="home-title" className="home-title home-rise" style={{ '--d': '0.1s' }}>
+          Không&nbsp;gian thuyết&nbsp;trình <span className="home-title-end home-gradient-text">của lớp&nbsp;học</span>
         </h1>
-        <p className="home-lead home-rise" style={{ '--d': '0.28s' }}>
-          Quản lý chủ đề, bài nộp, buổi thuyết trình, nhận xét và chấm điểm của sinh viên ở cùng một nơi.
+        <p className="home-lead home-rise" style={{ '--d': '0.22s' }}>
+          Giao chủ&nbsp;đề, quản&nbsp;lý bài&nbsp;nộp, tổ&nbsp;chức thuyết&nbsp;trình và đánh&nbsp;giá kết&nbsp;quả
+          học&nbsp;tập.
         </p>
-        <HomeActions className="home-rise mt-7" style={{ '--d': '0.4s' }} />
+        <HomeActions className="home-rise mt-7" style={{ '--d': '0.34s' }} />
       </div>
 
       <div className="home-hero-art" aria-hidden="true">
@@ -156,19 +145,6 @@ export function HomeHero() {
                 </svg>
               ))}
             </div>
-          </div>
-        </div>
-
-        <div className="home-presenter">
-          <div className="home-presenter-inner">
-            <span className="home-presenter-shadow" />
-            <AlphaVideo
-              src="/landing/presenter.mp4"
-              poster="/landing/presenter.webp"
-              width={336}
-              height={704}
-              className="h-full w-full"
-            />
           </div>
         </div>
       </div>

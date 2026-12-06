@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HomeHero } from '@/components/home/HomeHero';
+import { HomePresenter } from '@/components/home/HomePresenter';
 import { Reveal } from '@/components/home/Reveal';
 import './home.css';
 
@@ -31,65 +32,71 @@ export default function Home() {
     <div className="home-page">
       <HomeHero />
 
-      {/* Features */}
-      <section className="home-section" aria-labelledby="home-features">
-        <Reveal className="text-center">
-          <span className="home-eyebrow">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            Cho cả giảng viên và sinh viên
-          </span>
-          <h2 id="home-features" className="home-h2">
-            Tính năng chính
-          </h2>
-          <p className="home-sub">Những gì PresentX hỗ trợ giảng viên và sinh viên trong một học phần.</p>
-        </Reveal>
-        <ul className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {features.map(({ name, description, icon: Icon, tone }, i) => (
-            <Reveal as="li" key={name} delay={(i % 3) * 110}>
-              <div className={`home-card tone-${tone}`}>
-                <div className="flex items-center gap-3.5">
-                  <span className="home-card-icon">
-                    <Icon className="h-6 w-6" aria-hidden="true" />
-                  </span>
-                  <h3 className="text-[17px] font-semibold text-slate-900">{name}</h3>
-                </div>
-                <p className="mt-3.5 text-sm leading-relaxed text-slate-600">{description}</p>
-              </div>
+      {/* The presenter stands beside the features and the steps. */}
+      <div className="home-tour">
+        <HomePresenter />
+        <div className="home-tour-body min-w-0">
+          {/* Features */}
+          <section className="home-section" aria-labelledby="home-features">
+            <Reveal className="text-center">
+              <span className="home-eyebrow">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                Cho cả giảng viên và sinh viên
+              </span>
+              <h2 id="home-features" className="home-h2">
+                Tính năng chính
+              </h2>
+              <p className="home-sub">Những gì PresentX hỗ trợ giảng viên và sinh viên trong một học phần.</p>
             </Reveal>
-          ))}
-        </ul>
-      </section>
+            <ul className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {features.map(({ name, description, icon: Icon, tone }, i) => (
+                <Reveal as="li" key={name} delay={(i % 3) * 110}>
+                  <div className={`home-card tone-${tone}`}>
+                    <div className="flex items-center gap-3.5">
+                      <span className="home-card-icon">
+                        <Icon className="h-6 w-6" aria-hidden="true" />
+                      </span>
+                      <h3 className="text-[17px] font-semibold text-slate-900">{name}</h3>
+                    </div>
+                    <p className="mt-3.5 text-sm leading-relaxed text-slate-600">{description}</p>
+                  </div>
+                </Reveal>
+              ))}
+            </ul>
+          </section>
 
-      {/* How it works */}
-      <section className="home-section" aria-labelledby="home-steps">
-        <Reveal className="text-center">
-          <span className="home-eyebrow">
-            <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
-            Ba bước
-          </span>
-          <h2 id="home-steps" className="home-h2">
-            Cách hoạt động
-          </h2>
-          <p className="home-sub">Ba bước từ lúc tạo lớp đến khi chấm điểm.</p>
-        </Reveal>
-        <div className="home-steps">
-          <svg className="home-steps-path" viewBox="0 0 600 40" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M0 26C90 -2 180 -2 300 20S510 42 600 26" />
-          </svg>
-          <ol className="home-steps-list">
-            {steps.map(({ title, text, icon: Icon, tone }, i) => (
-              <Reveal as="li" key={title} delay={i * 160} className={`tone-${tone}`}>
-                <span className="home-step-num">{i + 1}</span>
-                <div className="home-card mt-4 text-center">
-                  <Icon className="mx-auto h-6 w-6 text-[color:var(--tone-fg)]" aria-hidden="true" />
-                  <p className="mt-2.5 font-semibold text-slate-800">{title}</p>
-                  <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{text}</p>
-                </div>
-              </Reveal>
-            ))}
-          </ol>
+          {/* How it works */}
+          <section className="home-section" aria-labelledby="home-steps">
+            <Reveal className="text-center">
+              <span className="home-eyebrow">
+                <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                Ba bước
+              </span>
+              <h2 id="home-steps" className="home-h2">
+                Cách hoạt động
+              </h2>
+              <p className="home-sub">Ba bước từ lúc tạo lớp đến khi chấm điểm.</p>
+            </Reveal>
+            <div className="home-steps">
+              <svg className="home-steps-path" viewBox="0 0 600 40" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M0 26C90 -2 180 -2 300 20S510 42 600 26" />
+              </svg>
+              <ol className="home-steps-list">
+                {steps.map(({ title, text, icon: Icon, tone }, i) => (
+                  <Reveal as="li" key={title} delay={i * 160} className={`tone-${tone}`}>
+                    <span className="home-step-num">{i + 1}</span>
+                    <div className="home-card mt-4 text-center">
+                      <Icon className="mx-auto h-6 w-6 text-[color:var(--tone-fg)]" aria-hidden="true" />
+                      <p className="mt-2.5 font-semibold text-slate-800">{title}</p>
+                      <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{text}</p>
+                    </div>
+                  </Reveal>
+                ))}
+              </ol>
+            </div>
+          </section>
         </div>
-      </section>
+      </div>
 
       {/* Call to action */}
       {status === 'unauthenticated' && (

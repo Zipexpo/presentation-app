@@ -1,7 +1,8 @@
 /*
  * Home page (src/app/page.jsx and src/components/home/*). The hero shows the illustration
  * public/landing/backdrop.webp whole; what moves is layered on top of it (halos, sparkles, rising
- * hearts, a slow drift with the mouse), plus the presenter video drawn by AlphaVideo.
+ * hearts, a slow drift with the mouse). The presenter video (AlphaVideo) stands beside the sections
+ * under it.
  */
 
 .home-page {
@@ -30,33 +31,18 @@
   text-align: center;
 }
 
-.home-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  border-radius: 999px;
-  border: 1px solid rgb(253 230 138 / 0.9);
-  background: rgb(255 255 255 / 0.85);
-  padding: 0.3rem 0.85rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #92400e;
-  box-shadow: 0 6px 18px -10px rgb(180 83 9 / 0.45);
-}
-
-.home-chip svg {
-  color: #f59e0b;
-  animation: home-chip-star 2.8s ease-in-out infinite;
-}
-
 .home-title {
-  margin-top: 1rem;
-  font-size: clamp(1.85rem, 1.1rem + 2.6vw, 2.6rem);
+  font-size: clamp(1.75rem, 1.1rem + 2.4vw, 2.5rem);
   font-weight: 700;
-  line-height: 1.16;
+  line-height: 1.18;
   letter-spacing: -0.02em;
   color: #0f172a;
   text-wrap: balance;
+}
+
+/* "của lớp học" on a line of its own. */
+.home-title-end {
+  display: block;
 }
 
 .home-gradient-text {
@@ -64,33 +50,6 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-}
-
-.home-underlined {
-  position: relative;
-  display: inline-block;
-}
-
-/* Yellow stroke under "gọn gàng", drawn once like the doodles' marker lines. */
-.home-squiggle {
-  position: absolute;
-  left: -4%;
-  bottom: -0.3em;
-  z-index: -1;
-  width: 108%;
-  height: 0.45em;
-  overflow: visible;
-}
-
-.home-squiggle path {
-  fill: none;
-  stroke: #fcd34d;
-  stroke-width: 7px;
-  stroke-linecap: round;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  vector-effect: non-scaling-stroke;
-  animation: home-draw 1.2s cubic-bezier(0.65, 0, 0.35, 1) 1.1s forwards;
 }
 
 .home-lead {
@@ -131,12 +90,12 @@
   animation: home-shine 5s ease-in-out 2.4s infinite;
 }
 
-/* The illustration. On phones it is a band under the text; from 1024px it fills the hero. */
+/* The illustration. On phones it is shown whole under the text; from 1024px the text sits on it. */
 .home-hero-art {
   position: relative;
   width: 100%;
-  height: min(78vw, 34rem);
-  margin-top: 0.75rem;
+  aspect-ratio: 1672 / 941;
+  margin-top: 1.25rem;
   overflow: hidden;
   container-type: size;
 }
@@ -144,16 +103,16 @@
 .home-hero-paper {
   position: absolute;
   inset: 0;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2rem, #000 calc(100% - 3.5rem), transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 2rem, #000 calc(100% - 3.5rem), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1rem, #000 calc(100% - 2.5rem), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 1rem, #000 calc(100% - 2.5rem), transparent);
 }
 
-/* Covers the art box with the picture's own proportions (cqw/cqh: the art box's size). */
+/* The whole picture, as large as the art box allows (cqw/cqh: the art box's size). */
 .home-hero-stage {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: max(100cqw, 177.68cqh);
+  width: min(100cqw, 177.68cqh);
   aspect-ratio: 1672 / 941;
   translate: -50% -50%;
 }
@@ -231,81 +190,60 @@
   animation: home-twinkle var(--t, 3.5s) ease-in-out var(--d, 0s) infinite backwards;
 }
 
-/* The presenter stands in the gap at the bottom of the picture, presenting to the students. */
-.home-presenter {
-  position: absolute;
-  z-index: 2;
-  left: 46%;
-  bottom: 4%;
-  height: 86%;
-  aspect-ratio: 336 / 704;
-  translate: calc(-50% + var(--px) * -6px) calc(var(--py) * -3px);
-  transition: translate 1s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-.home-presenter-inner {
-  position: absolute;
-  inset: 0;
-  animation: home-presenter-in 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.45s both;
-}
-
-.home-presenter-shadow {
-  position: absolute;
-  left: 35%;
-  bottom: -1.5%;
-  width: 62%;
-  height: 5%;
-  translate: -50% 0;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(30 64 175 / 0.28), transparent);
-}
-
 @media (min-width: 1024px) {
+  /* About three quarters of the picture's height at full width, so the sections below peek in. The
+     picture's own paper colour continues on both sides of it and fades into the page at the bottom. */
   .home-hero {
+    --hero-h: clamp(530px, min(43.3vw, calc(77vh - 3rem)), 800px);
     display: block;
-    height: clamp(640px, min(56.28vw, calc(100vh - 4rem)), 1040px);
-    height: clamp(640px, min(56.28vw, calc(100svh - 4rem)), 1040px);
+    height: var(--hero-h);
+    background: linear-gradient(to bottom, #fef9f8 calc(100% - 7rem), rgb(254 249 248 / 0));
   }
 
-  /* Centred on the picture's empty middle. The title keeps clear of the doodles in the top corners;
-     lower down the picture has more room, so the text under it can be wider. */
+  @supports (height: 1svh) {
+    .home-hero {
+      --hero-h: clamp(530px, min(43.3vw, calc(77svh - 3rem)), 800px);
+    }
+  }
+
+  /* In the picture's empty middle. Its lower part is widest around 46% of the picture's width
+     (between the board and the students), so the text is centred there: 4% of the picture's width
+     (1.7768 × its height) left of the middle. */
   .home-hero-copy {
     position: absolute;
-    left: 48%;
-    top: 6%;
-    width: 60%;
+    left: calc(50% - var(--hero-h) * 0.071);
+    top: 50%;
+    width: 64%;
     max-width: none;
     padding: 0;
-    translate: -50% 0;
+    translate: -50% -50%;
   }
 
   .home-title {
-    margin-inline: auto;
-    max-width: 38vw;
-    font-size: clamp(1.9rem, 0.3rem + 2.55vw, 3.4rem);
+    font-size: clamp(2rem, 0.4rem + 2.5vw, 3.3rem);
   }
 
   .home-lead {
-    max-width: min(46vw, 42rem);
-    font-size: clamp(0.98rem, 0.6rem + 0.6vw, 1.32rem);
+    max-width: min(40vw, 38rem);
+    font-size: clamp(1rem, 0.65rem + 0.55vw, 1.3rem);
   }
 
   .home-hero-art {
     position: absolute;
     inset: 0;
-    height: auto;
+    aspect-ratio: auto;
     margin: 0;
   }
 
   .home-hero-paper {
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 4.5rem), transparent);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 4.5rem), transparent);
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 3.5rem), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 3.5rem), transparent);
   }
 
-  /* As tall as the space under the text allows (about 20rem of text from 6% down). */
-  .home-presenter {
-    bottom: 3%;
-    height: clamp(38%, calc(91% - 20rem), 50%);
+  /* The hero is wider than the picture, whose sides fade into the page. */
+  .home-hero-stage {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 3%, #000 97%, transparent);
+    mask-image: linear-gradient(to right, transparent, #000 3%, #000 97%, transparent);
   }
 }
 
@@ -498,6 +436,89 @@
   box-shadow: 0 0 0 6px rgb(255 255 255 / 0.55), 0 12px 26px -14px rgb(30 64 175 / 0.55);
 }
 
+/* ---------- The presenter beside the features and the steps ---------- */
+
+/* On phones she stands above the sections. From 1024px she stands to their left, her open hand
+   towards them, and stays in view while they scroll by. */
+.home-tour {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 72rem;
+}
+
+.home-host {
+  display: flex;
+  justify-content: center;
+  padding-top: 3rem;
+}
+
+.home-host-figure {
+  position: relative;
+  height: 15rem;
+  aspect-ratio: 336 / 704;
+}
+
+/* A soft light behind her. */
+.home-host-spot {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 230%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(219 234 254 / 0.95), rgb(252 231 243 / 0.5) 55%, transparent);
+  animation: home-spot 6s ease-in-out infinite alternate;
+}
+
+.home-host-shadow {
+  position: absolute;
+  left: 38%;
+  bottom: -1.5%;
+  width: 70%;
+  height: 5%;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(30 64 175 / 0.28), transparent);
+}
+
+/* The features' heading comes right under her on phones. */
+.home-tour-body > .home-section:first-child {
+  padding-top: 2rem;
+}
+
+@media (min-width: 1024px) {
+  .home-tour {
+    display: grid;
+    grid-template-columns: 13.5rem minmax(0, 1fr);
+    column-gap: 2.5rem;
+    max-width: 80rem;
+    padding-inline: 1.5rem;
+  }
+
+  .home-host {
+    display: block;
+    padding-top: 4.5rem;
+  }
+
+  .home-host-figure {
+    position: sticky;
+    top: 6rem;
+    height: min(28rem, calc(100vh - 8rem));
+    height: min(28rem, calc(100svh - 8rem));
+    margin-inline: auto;
+  }
+
+  .home-tour .home-section {
+    max-width: none;
+    padding-inline: 0;
+  }
+
+  .home-tour-body > .home-section:first-child {
+    padding-top: 4.5rem;
+  }
+}
+
 /* Closing call to action, for visitors who are not signed in. */
 .home-cta {
   position: relative;
@@ -556,14 +577,14 @@
   }
 }
 
-@keyframes home-presenter-in {
+@keyframes home-spot {
   from {
-    opacity: 0;
-    translate: 0 8%;
+    opacity: 0.7;
+    scale: 0.92;
   }
   to {
     opacity: 1;
-    translate: 0 0;
+    scale: 1.04;
   }
 }
 
@@ -610,24 +631,6 @@
   }
 }
 
-@keyframes home-chip-star {
-  0%,
-  100% {
-    scale: 1;
-    rotate: 0deg;
-  }
-  50% {
-    scale: 1.25;
-    rotate: 20deg;
-  }
-}
-
-@keyframes home-draw {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
 @keyframes home-shine {
   0% {
     translate: -110% 0;
@@ -659,10 +662,6 @@
   .home-page *::after {
     animation: none !important;
     transition: none !important;
-  }
-
-  .home-squiggle path {
-    stroke-dashoffset: 0;
   }
 
   .home-heart {
