@@ -45,6 +45,11 @@ export async function middleware(req) {
       return NextResponse.next();
     }
 
+    // A topic's Phòng trưng bày is for anyone with its link; /api/gallery/<token> decides.
+    if (path.startsWith('/gallery/')) {
+      return NextResponse.next();
+    }
+
     return NextResponse.redirect(
       new URL(`/login?callbackUrl=${encodeURIComponent(path)}`, req.url)
     );

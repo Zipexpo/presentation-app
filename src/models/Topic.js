@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { DEFAULT_GALLERY_MATERIAL, GALLERY_MATERIAL_KINDS } from '@/lib/gallery';
 
 const surveyQuestionSchema = {
   type: { type: String, enum: ['choice', 'scale', 'rating', 'text', 'rubric', 'section', 'matrix'], default: 'choice' },
@@ -105,6 +106,16 @@ const topicSchema = new mongoose.Schema({
     pauseTime: Date, // If paused, when it stopped
   },
   invitedTeachers: [{ type: String }], // List of emails
+  // Phòng trưng bày (src/lib/gallery.js): /gallery/<token> shows one material of every group to
+  // anyone with the link. Off until the owner turns it on. The token is made the first time it is
+  // turned on and replaced on request, which makes the old link stop working; it is never null,
+  // so the unique index skips topics without one.
+  gallery: {
+    enabled: { type: Boolean, default: false },
+    token: { type: String, index: { unique: true, sparse: true } },
+    material: { type: String, enum: GALLERY_MATERIAL_KINDS, default: DEFAULT_GALLERY_MATERIAL },
+    resourceLabel: { type: String }, // the teacher's own item, when material is 'resource'
+  },
   classId: { type: mongoose.Schema.Types.ObjectId, ref: 'Class' },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
