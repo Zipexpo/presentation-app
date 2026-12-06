@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
 import { DEFAULT_GALLERY_MATERIAL, GALLERY_MATERIAL_KINDS } from '@/lib/gallery';
 
-const surveyQuestionSchema = {
+// Also the shape of an exhibition's scoring forms (src/models/Exhibition.js).
+export const surveyQuestionSchema = {
   type: { type: String, enum: ['choice', 'scale', 'rating', 'text', 'rubric', 'section', 'matrix'], default: 'choice' },
   question: { type: String },
   title: { type: String }, // For Section
@@ -106,10 +107,10 @@ const topicSchema = new mongoose.Schema({
     pauseTime: Date, // If paused, when it stopped
   },
   invitedTeachers: [{ type: String }], // List of emails
-  // Phòng trưng bày (src/lib/gallery.js): /gallery/<token> shows one material of every group to
-  // anyone with the link. Off until the owner turns it on. The token is made the first time it is
-  // turned on and replaced on request, which makes the old link stop working; it is never null,
-  // so the unique index skips topics without one.
+  // The first Phòng trưng bày, from before exhibition sessions (src/models/Exhibition.js): one
+  // gallery per topic at /gallery/<token>. Nothing sets it any more. The teacher's exhibitions API
+  // moves it into the topic's first exhibition with the same link and then removes it here
+  // (src/lib/exhibitionServer.js); until then the public gallery route still shows it.
   gallery: {
     enabled: { type: Boolean, default: false },
     token: { type: String, index: { unique: true, sparse: true } },

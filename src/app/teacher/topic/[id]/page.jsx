@@ -17,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import FeedbackModal from '@/components/ui/FeedbackModal'
 import PresetManager from '@/components/teacher/PresetManager'
 import EvaluationEditor from '@/components/teacher/EvaluationEditor'
-import { GalleryPanel } from '@/components/teacher/GalleryPanel'
+import { ExhibitionsPanel } from '@/components/teacher/ExhibitionsPanel'
 import { showLabel } from '@/lib/submissionLabels'
 import { scoreKeyClashes } from '@/lib/rubricScoring'
 import { checkScoringEdit, formTitle, formUsage, scoringForm } from '@/lib/rubricGuard'
@@ -994,13 +994,12 @@ export default function TopicDetailPage() {
         </Panel>
       </div>
 
-      {/* Public gallery of one material of every group (src/lib/gallery.js). */}
-      <GalleryPanel
+      {/* Exhibition sessions: public pages of one material of every group, scored apart from the live session (src/lib/exhibitions.js). */}
+      <ExhibitionsPanel
         topicId={id}
         topic={topic}
         projects={projects}
         isOwner={isOwner}
-        onSaved={(gallery) => setTopic((t) => ({ ...t, gallery }))}
         notify={(type, title, message) => setFeedback({ isOpen: true, type, title, message })}
       />
 

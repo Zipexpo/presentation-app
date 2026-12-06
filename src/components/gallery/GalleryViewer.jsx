@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { ChevronLeft, ChevronRight, ExternalLink, FileQuestion, Maximize, Minimize, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardCheck, ExternalLink, FileQuestion, Maximize, Minimize, PanelRightClose, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MaterialView } from '@/components/gallery/GalleryMaterial';
 
@@ -14,16 +14,28 @@ const barButton =
  * the arrow keys) to the group before and after. `index` is the group's place in `groups`, null
  * when closed. The browser's full-screen mode is offered where the browser has it (not on iPhone).
  * `onCloseAutoFocus(event)` puts the focus back on the page when the view closes.
+ *
+ * `panel(group)`, when given, is the scoring panel of an exhibition session: beside the material
+ * on wide screens (it can be hidden there), and on phones one of two views, "Tài liệu" and
+ * "Chấm điểm". `panelDot(group)` marks the switch while that group has answers not saved yet.
  */
-export function GalleryViewer({ groups, index, material, onIndex, onClose, onCloseAutoFocus }) {
+export function GalleryViewer({ groups, index, material, onIndex, onClose, onCloseAutoFocus, panel, panelDot }) {
   const open = index != null && index >= 0 && index < groups.length;
   const group = open ? groups[index] : null;
   const contentRef = useRef(null);
   const [tab, setTab] = useState(0);
   const [canFullscreen, setCanFullscreen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const panelRef = useRef(null);
+  // Phones: which view fills the screen. Wide screens: whether the panel shows beside the material.
+  const [pane, setPane] = useState('material');
+  const [panelOpen, setPanelOpen] = useState(true);
 
-  useEffect(() => setTab(0), [index]);
+  // Each group opens on its material.
+  useEffect(() => {
+    setTab(0);
+    setPane('material');
+  }, [index]);
 
   useEffect(() => {
     setCanFullscreen(!!document.fullscreenEnabled);
@@ -47,9 +59,13 @@ export function GalleryViewer({ groups, index, material, onIndex, onClose, onClo
   const items = group?.items || [];
   const item = items[Math.min(tab, items.length - 1)] || null;
   const name = group?.projectName || 'Dự án chưa đặt tên';
+  const hasPanel = !!panel && !!group;
+  const dot = hasPanel && !!panelDot?.(group);
 
   const onKeyDown = (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // Arrow keys move between groups, except while scoring: there they belong to the form.
+    if (panelRef.current?.contains(e.target) || e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
     if (e.key === 'ArrowLeft' && hasPrev) {
       e.preventDefault();
       onIndex(index - 1);
@@ -92,6 +108,18 @@ export function GalleryViewer({ groups, index, material, onIndex, onClose, onClo
                   </DialogPrimitive.Description>
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+                  {hasPanel && (
+                    <button
+                      type="button"
+                      onClick={() => setPanelOpen((v) => !v)}
+                      className={cn(barButton, 'hidden lg:inline-flex', !panelOpen && 'bg-blue-600 text-white hover:bg-blue-500')}
+                      aria-pressed={panelOpen}
+                      title={panelOpen ? 'Ẩn bảng chấm để xem tài liệu rộng hơn' : 'Hiện bảng chấm'}
+                    >
+                      {panelOpen ? <PanelRightClose /> : <ClipboardCheck />}
+                      <span>{panelOpen ? 'Ẩn bảng chấm' : 'Chấm điểm'}</span>
+                    </button>
+                  )}
                   {item && (
                     <a href={item.url} target="_blank" rel="noopener noreferrer" className={barButton} title="Mở trong tab mới">
                       <ExternalLink />
@@ -112,8 +140,36 @@ export function GalleryViewer({ groups, index, material, onIndex, onClose, onClo
                 </div>
               </header>
 
+              {hasPanel && (
+                <div className="grid grid-cols-2 gap-1 border-b border-white/10 p-1.5 lg:hidden" role="group" aria-label="Xem tài liệu hoặc chấm điểm">
+                  {[
+                    ['material', 'Tài liệu'],
+                    ['score', 'Chấm điểm'],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={pane === value}
+                      onClick={() => setPane(value)}
+                      className={cn(
+                        'relative rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
+                        pane === value ? 'bg-white text-slate-900' : 'text-slate-300 hover:bg-white/10'
+                      )}
+                    >
+                      {label}
+                      {value === 'score' && dot && (
+                        <>
+                          <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-amber-400" aria-hidden="true" />
+                          <span className="sr-only"> (chưa lưu)</span>
+                        </>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {items.length > 1 && (
-                <div role="tablist" aria-label="Tài liệu của nhóm" className="flex gap-1.5 overflow-x-auto border-b border-white/10 px-3 py-2 sm:px-5">
+                <div role="tablist" aria-label="Tài liệu của nhóm" className={cn('flex gap-1.5 overflow-x-auto border-b border-white/10 px-3 py-2 sm:px-5', hasPanel && pane === 'score' && 'max-lg:hidden')}>
                   {items.map((it, i) => (
                     <button
                       key={`${i}-${it.url}`}
@@ -132,15 +188,31 @@ export function GalleryViewer({ groups, index, material, onIndex, onClose, onClo
                 </div>
               )}
 
-              <div className="relative min-h-0 flex-1 bg-slate-900">
-                {item ? (
-                  <MaterialView key={item.url} item={item} variant="full" title={`${material.label}: ${name}`} />
-                ) : (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-                    <FileQuestion className="h-12 w-12 text-slate-500" />
-                    <p className="text-lg font-semibold">Chưa nộp</p>
-                    <p className="max-w-sm text-sm text-slate-400">Nhóm này chưa nộp “{material.label}”.</p>
-                  </div>
+              <div className="flex min-h-0 flex-1">
+                {/* Kept on the page while the phone shows the panel, so a document does not load again. */}
+                <div className={cn('relative min-h-0 flex-1 bg-slate-900', hasPanel && pane === 'score' && 'max-lg:hidden')}>
+                  {item ? (
+                    <MaterialView key={item.url} item={item} variant="full" title={`${material.label}: ${name}`} />
+                  ) : (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+                      <FileQuestion className="h-12 w-12 text-slate-500" />
+                      <p className="text-lg font-semibold">Chưa nộp</p>
+                      <p className="max-w-sm text-sm text-slate-400">Nhóm này chưa nộp “{material.label}”.</p>
+                    </div>
+                  )}
+                </div>
+                {hasPanel && (
+                  <aside
+                    ref={panelRef}
+                    aria-label="Chấm điểm"
+                    className={cn(
+                      'min-h-0 w-full bg-slate-50 text-slate-900 lg:w-[440px] lg:shrink-0 lg:border-l lg:border-white/10 xl:w-[480px]',
+                      pane !== 'score' && 'max-lg:hidden',
+                      !panelOpen && 'lg:hidden'
+                    )}
+                  >
+                    {panel(group)}
+                  </aside>
                 )}
               </div>
 
