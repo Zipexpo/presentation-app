@@ -18,3 +18,12 @@ export function dashboardPath(role) {
   if (role === 'teacher') return '/teacher';
   return '/student';
 }
+
+/**
+ * Whether the app asks this database role to choose a password of its own. Teachers and admins
+ * sign in with their school Google account, so they never have to. Students keep the step they
+ * had after a first Google/Microsoft sign-in: Teamwo signs them in with that password.
+ */
+export function asksForPassword(role) {
+  return role === 'student';
+}
