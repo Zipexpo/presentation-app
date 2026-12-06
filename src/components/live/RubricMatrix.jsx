@@ -9,9 +9,26 @@ import { sanitizeHtml } from '@/lib/sanitizeHtml'
 // (see src/lib/rubricScoring.js). The classic grid is used only where every level gets a
 // readable column, so it never scrolls sideways; anywhere narrower (phones, or beside an open
 // material) each criterion is a card showing one level's description at a time.
-// Text stays in English like the rest of the live page.
+// Text stays in English like the rest of the live page; another page can pass its own words.
 
 const same = (a, b) => Math.abs(a - b) < 1e-9
+
+// The words on screen, as the live page shows them. `text` replaces any of them.
+const WORDS = {
+    notScored: 'Not scored',
+    rubric: 'Rubric',
+    scored: (n, total) => `${n} / ${total} scored`,
+    criteria: 'Criteria',
+    points: 'pts',
+    fineTune: 'Fine-tune',
+    fineTuneWithin: (level) => `Fine-tune within ${level}`,
+    scoreFor: (criterion) => `Score for ${criterion}`,
+    levelFor: (criterion) => `Level for ${criterion}`,
+    tapLevel: 'Tap a level to see what it means.',
+    compare: 'Compare all levels',
+    hideCompare: 'Hide all levels',
+    nextCriterion: 'Next criterion',
+}
 
 // Narrowest readable grid columns, in px: the criteria, and each level.
 const CRITERIA_MIN = 170
@@ -44,7 +61,7 @@ function levelColumns(levels, width) {
 }
 
 // Where a criterion stands: scored (with its level, on cards), not scored yet, or found empty by a send.
-function Status({ now, missing, level }) {
+function Status({ now, missing, level, t }) {
     if (now) {
         return (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
@@ -56,12 +73,13 @@ function Status({ now, missing, level }) {
     return (
         <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${missing ? 'bg-red-50 text-red-700 ring-red-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${missing ? 'bg-red-500' : 'bg-amber-400'}`} aria-hidden="true" />
-            Not scored
+            {t.notScored}
         </span>
     )
 }
 
-export default function RubricMatrix({ item, scores, onScore, showMissing = false, reveal = null, className = '', style }) {
+export default function RubricMatrix({ item, scores, onScore, showMissing = false, reveal = null, className = '', style, text }) {
+    const t = useMemo(() => ({ ...WORDS, ...text }), [text])
     const table = useMemo(() => rubricTable(item), [item])
     const html = useMemo(() => table.rows.map((row) => row.cells.map((cell) => sanitizeHtml(cell.html))), [table])
     const rowEls = useRef([]) // each criterion's row or card, in whichever layout is shown
@@ -153,9 +171,9 @@ export default function RubricMatrix({ item, scores, onScore, showMissing = fals
             <div className="flex items-center gap-3 border-b border-slate-200/60 bg-white/50 px-4 py-3 md:px-6">
                 {table.title
                     ? <h3 className="min-w-0 flex-1 text-lg font-bold text-slate-800">{table.title}</h3>
-                    : <h3 className="min-w-0 flex-1 text-xs font-bold uppercase tracking-wider text-slate-500">Rubric</h3>}
+                    : <h3 className="min-w-0 flex-1 text-xs font-bold uppercase tracking-wider text-slate-500">{t.rubric}</h3>}
                 <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ring-1 ${allScored ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}`}>
-                    {scoredCount} / {table.rows.length} scored
+                    {t.scored(scoredCount, table.rows.length)}
                 </span>
             </div>
 
@@ -168,11 +186,11 @@ export default function RubricMatrix({ item, scores, onScore, showMissing = fals
                     </colgroup>
                     <thead className="text-xs text-slate-500">
                         <tr>
-                            <th scope="col" className={`${headCell} px-4 font-bold uppercase`} style={stickyTop}>Criteria</th>
+                            <th scope="col" className={`${headCell} px-4 font-bold uppercase`} style={stickyTop}>{t.criteria}</th>
                             {table.levels.map((level, i) => (
                                 <th key={i} scope="col" className={`${headCell} px-2 text-center`} style={stickyTop}>
                                     <span className="block break-words text-sm font-extrabold uppercase tracking-tight text-slate-800">{level.label}</span>
-                                    <span className="mt-0.5 block font-mono text-[11px] font-normal text-slate-500">{rangeLabel(table.rows[0].bands[i])} pts</span>
+                                    <span className="mt-0.5 block font-mono text-[11px] font-normal text-slate-500">{rangeLabel(table.rows[0].bands[i])} {t.points}</span>
                                 </th>
                             ))}
                         </tr>
@@ -192,7 +210,7 @@ export default function RubricMatrix({ item, scores, onScore, showMissing = fals
                                     <td className={`px-4 py-4 align-top ${now ? 'shadow-[inset_4px_0_0_#10b981]' : missing ? 'shadow-[inset_4px_0_0_#ef4444]' : 'shadow-[inset_4px_0_0_#fbbf24]'}`}>
                                         <div className="break-words font-bold text-slate-800">{row.text}</div>
                                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                                            <Status now={now} missing={missing} />
+                                            <Status now={now} missing={missing} t={t} />
                                             {row.weight !== 1 && <span className="text-xs font-semibold text-slate-400">×{formatScore(row.weight)}</span>}
                                         </div>
                                     </td>
@@ -214,8 +232,8 @@ export default function RubricMatrix({ item, scores, onScore, showMissing = fals
                                                     </button>
                                                     {values.length > 1 && (
                                                         <div className="border-t border-white/25 px-2.5 pb-2.5 pt-2">
-                                                            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-blue-100">Fine-tune</p>
-                                                            <div className="flex flex-wrap gap-1" role="group" aria-label={`Score for ${row.text}`}>
+                                                            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-blue-100">{t.fineTune}</p>
+                                                            <div className="flex flex-wrap gap-1" role="group" aria-label={t.scoreFor(row.text)}>
                                                                 {values.map((v) => (
                                                                     <button
                                                                         key={v}
@@ -258,7 +276,7 @@ export default function RubricMatrix({ item, scores, onScore, showMissing = fals
                                 <button type="button" onClick={() => setOpen(isOpen ? -1 : rIdx)} aria-expanded={isOpen} className="flex w-full items-center gap-2 px-4 py-3 text-left">
                                     <span className="min-w-0 flex-1 text-sm font-bold leading-snug text-slate-800">{row.text}</span>
                                     {row.weight !== 1 && <span className="shrink-0 text-[11px] font-semibold text-slate-400">×{formatScore(row.weight)}</span>}
-                                    <Status now={now} missing={missing} level={now ? table.levels[now.level]?.label : ''} />
+                                    <Status now={now} missing={missing} level={now ? table.levels[now.level]?.label : ''} t={t} />
                                     <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                                 </button>
 
@@ -266,7 +284,7 @@ export default function RubricMatrix({ item, scores, onScore, showMissing = fals
                                     <div className="space-y-3 border-t border-slate-100 px-4 pb-4 pt-3">
                                         <div
                                             role="group"
-                                            aria-label={`Level for ${row.text}`}
+                                            aria-label={t.levelFor(row.text)}
                                             className="grid gap-1.5"
                                             style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
                                         >
@@ -294,14 +312,14 @@ export default function RubricMatrix({ item, scores, onScore, showMissing = fals
                                                     <div className="prose prose-sm max-w-none text-slate-700" dangerouslySetInnerHTML={{ __html: html[rIdx][now.level] }} />
                                                 </>
                                             ) : (
-                                                <span className="text-slate-500">Tap a level to see what it means.</span>
+                                                <span className="text-slate-500">{t.tapLevel}</span>
                                             )}
                                         </div>
 
                                         {values.length > 1 && (
                                             <div>
-                                                <p className="mb-1.5 text-xs font-medium text-slate-500">Fine-tune within {table.levels[now.level]?.label}</p>
-                                                <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Score for ${row.text}`}>
+                                                <p className="mb-1.5 text-xs font-medium text-slate-500">{t.fineTuneWithin(table.levels[now.level]?.label)}</p>
+                                                <div className="flex flex-wrap gap-1.5" role="group" aria-label={t.scoreFor(row.text)}>
                                                     {values.map((v) => (
                                                         <button
                                                             key={v}
@@ -319,7 +337,7 @@ export default function RubricMatrix({ item, scores, onScore, showMissing = fals
 
                                         <div className="flex items-center justify-between gap-2 pt-1">
                                             <button type="button" onClick={() => setCompare(compare === rIdx ? -1 : rIdx)} className="text-xs font-semibold text-blue-600">
-                                                {compare === rIdx ? 'Hide all levels' : 'Compare all levels'}
+                                                {compare === rIdx ? t.hideCompare : t.compare}
                                             </button>
                                             {next >= 0 && (
                                                 <button
@@ -331,7 +349,7 @@ export default function RubricMatrix({ item, scores, onScore, showMissing = fals
                                                     }}
                                                     className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white"
                                                 >
-                                                    Next criterion
+                                                    {t.nextCriterion}
                                                 </button>
                                             )}
                                         </div>
