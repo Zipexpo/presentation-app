@@ -10,7 +10,8 @@ import { fail, resultsData, teacherTopic, topicExhibition } from '@/lib/exhibiti
 // average per form, and the weighted final score. The sheets keep their formulas, with the values
 // already filled in, so a score corrected in a detail sheet carries through to the summary.
 // Groups are matched by their number in the first column, not by name: two groups may share a name.
-// Who may download it: as for the results.
+// Only the forms the session uses have a sheet and columns, as in the results dialog; a session
+// only for looking gets the list of groups. Who may download it: as for the results.
 
 export const dynamic = 'force-dynamic';
 
@@ -60,7 +61,9 @@ export async function GET(_request, { params }) {
       max: surveyMaxScore(formQs[f]),
       columns: formColumns(formQs[f]),
     }]));
-    const withSpecial = g.specialEvaluationConfig.enabled || reviews.some((r) => r.form === 'special');
+    const withSurvey = results.forms.survey.inUse;
+    const withSpecial = results.forms.special.inUse;
+    const scoring = withSurvey || withSpecial;
     const sw = results.forms.survey.weight;
     const pw = results.forms.special.weight;
 
@@ -131,7 +134,7 @@ export async function GET(_request, { params }) {
       return { sheet, scoreCol: col(totalCol + 2) };
     };
 
-    const surveySheet = detail('survey');
+    const surveySheet = withSurvey ? detail('survey') : null;
     const specialSheet = withSpecial ? detail('special') : null;
 
     summary.columns = [
@@ -139,18 +142,21 @@ export async function GET(_request, { params }) {
       { header: 'Nhóm', key: 'group', width: 8 },
       { header: 'Dự án', key: 'project', width: 30 },
       { header: 'Tên nhóm', key: 'groupName', width: 20 },
-      { header: 'Lượt chấm chung', key: 'sCount', width: 12 },
-      { header: 'Điểm TB chấm chung (/10)', key: 'sAvg', width: 15 },
+      ...(withSurvey ? [
+        { header: 'Lượt chấm chung', key: 'sCount', width: 12 },
+        { header: 'Điểm TB chấm chung (/10)', key: 'sAvg', width: 15 },
+      ] : []),
       ...(withSpecial ? [
         { header: 'Lượt đánh giá riêng', key: 'pCount', width: 12 },
         { header: 'Điểm TB đánh giá riêng (/10)', key: 'pAvg', width: 15 },
       ] : []),
-      { header: 'Điểm cuối (/10)', key: 'final', width: 12 },
+      ...(scoring ? [{ header: 'Điểm cuối (/10)', key: 'final', width: 12 }] : []),
     ];
     summary.getRow(1).font = { bold: true };
     summary.getRow(1).alignment = { vertical: 'middle', wrapText: true };
     const countOf = (sheetName, scoreCol, r) => `COUNTIFS(${ref(sheetName)}!$A:$A,A${r},${ref(sheetName)}!$${scoreCol}:$${scoreCol},">=0")`;
     const avgOf = (sheetName, scoreCol, r) => `IFERROR(AVERAGEIFS(${ref(sheetName)}!$${scoreCol}:$${scoreCol},${ref(sheetName)}!$A:$A,A${r},${ref(sheetName)}!$${scoreCol}:$${scoreCol},">=0"),"")`;
+    const cell = (key, r) => `${summary.getColumn(key).letter}${r}`; // the summary's columns move with the forms shown
     results.rows.forEach((row, i) => {
       const r = i + 2;
       const cells = {
@@ -158,17 +164,23 @@ export async function GET(_request, { params }) {
         group: row.groupNumber ?? '',
         project: row.projectName,
         groupName: row.groupName,
-        sCount: formula(countOf(SHEETS.survey, surveySheet.scoreCol, r), row.survey.count),
-        sAvg: formula(avgOf(SHEETS.survey, surveySheet.scoreCol, r), row.survey.avg),
       };
-      let finalFormula = `IF(E${r}=0,"",ROUND(F${r},2))`;
+      if (withSurvey) {
+        cells.sCount = formula(countOf(SHEETS.survey, surveySheet.scoreCol, r), row.survey.count);
+        cells.sAvg = formula(avgOf(SHEETS.survey, surveySheet.scoreCol, r), row.survey.avg);
+      }
       if (withSpecial) {
         cells.pCount = formula(countOf(SHEETS.special, specialSheet.scoreCol, r), row.special.count);
         cells.pAvg = formula(avgOf(SHEETS.special, specialSheet.scoreCol, r), row.special.avg);
-        const both = sw + pw > 0 ? `(F${r}*${sw}+H${r}*${pw})/(${sw}+${pw})` : `(F${r}+H${r})/2`;
-        finalFormula = `IF(AND(E${r}=0,G${r}=0),"",IF(G${r}=0,ROUND(F${r},2),IF(E${r}=0,ROUND(H${r},2),ROUND(${both},2))))`;
       }
-      cells.final = formula(finalFormula, row.final);
+      if (withSurvey && withSpecial) {
+        const [sCount, sAvg, pCount, pAvg] = ['sCount', 'sAvg', 'pCount', 'pAvg'].map((key) => cell(key, r));
+        const both = sw + pw > 0 ? `(${sAvg}*${sw}+${pAvg}*${pw})/(${sw}+${pw})` : `(${sAvg}+${pAvg})/2`;
+        cells.final = formula(`IF(AND(${sCount}=0,${pCount}=0),"",IF(${pCount}=0,ROUND(${sAvg},2),IF(${sCount}=0,ROUND(${pAvg},2),ROUND(${both},2))))`, row.final);
+      } else if (scoring) {
+        const [count, avg] = withSurvey ? ['sCount', 'sAvg'] : ['pCount', 'pAvg'];
+        cells.final = formula(`IF(${cell(count, r)}=0,"",ROUND(${cell(avg, r)},2))`, row.final);
+      }
       const added = summary.addRow(cells);
       for (const key of ['sAvg', 'pAvg', 'final']) {
         if (key in cells) added.getCell(key).numFmt = '0.00';
@@ -186,17 +198,21 @@ export async function GET(_request, { params }) {
       ['Phiên triển lãm', exhibition.name],
       ['Chủ đề', topic.title || ''],
       ['Tài liệu trưng bày', material.label],
-      ['Thời gian chấm', windowText],
-      ['Bảng chấm chung', `${forms.survey.keys.size} mục chấm, tối đa ${forms.survey.max} điểm, trọng số ${sw}`],
+      ...(scoring ? [['Thời gian chấm', windowText]] : [['Chấm điểm', 'Không: phiên này chỉ để xem.']]),
+      ...(withSurvey ? [
+        ['Bảng chấm chung', `${forms.survey.keys.size} mục chấm, tối đa ${forms.survey.max} điểm, trọng số ${sw}`],
+      ] : []),
       ...(withSpecial ? [
         ['Bảng đánh giá riêng', `${forms.special.keys.size} mục chấm, tối đa ${forms.special.max} điểm, trọng số ${pw}`],
         ['Người đánh giá riêng', g.specialEvaluationConfig.evaluatorEmails.join(', ') || '(chưa có)'],
       ] : []),
-      ['Điểm một lượt chấm', 'Tổng điểm các mục ÷ điểm tối đa của bảng × 10, làm tròn 2 chữ số.'],
-      ['Điểm của nhóm', 'Trung bình các lượt chấm của nhóm, tính riêng cho từng bảng.'],
-      ['Điểm cuối', withSpecial
-        ? `Khi nhóm có cả hai loại điểm: (chấm chung × ${sw} + đánh giá riêng × ${pw}) ÷ ${sw + pw || 2}${sw + pw ? '' : ' (hai trọng số đều bằng 0 nên tính trung bình)'}. Khi chỉ có một loại: lấy loại đó.`
-        : 'Bằng điểm trung bình chấm chung.'],
+      ...(scoring ? [
+        ['Điểm một lượt chấm', 'Tổng điểm các mục ÷ điểm tối đa của bảng × 10, làm tròn 2 chữ số.'],
+        ['Điểm của nhóm', 'Trung bình các lượt chấm của nhóm, tính riêng cho từng bảng.'],
+        ['Điểm cuối', withSurvey && withSpecial
+          ? `Khi nhóm có cả hai loại điểm: (chấm chung × ${sw} + đánh giá riêng × ${pw}) ÷ ${sw + pw || 2}${sw + pw ? '' : ' (hai trọng số đều bằng 0 nên tính trung bình)'}. Khi chỉ có một loại: lấy loại đó.`
+          : `Bằng điểm trung bình ${withSurvey ? 'chấm chung' : 'đánh giá riêng'}.`],
+      ] : []),
       ['Xuất lúc', dateText(new Date())],
     ];
     for (const [k, v] of lines) about.addRow({ k, v });

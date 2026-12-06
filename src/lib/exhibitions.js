@@ -66,6 +66,18 @@ export const formQuestions = (grading, form) => {
 /** A form has something to answer. */
 export const hasQuestions = (questions) => scoreKeys(questions).length > 0;
 
+/**
+ * The forms a session scores with: the main one when it has something to answer, the special one
+ * when it is switched on as well. Neither: the session is only for looking.
+ */
+export function formsInUse(grading) {
+  const g = gradingSettings(grading);
+  return {
+    survey: hasQuestions(g.surveyQuestions),
+    special: g.specialEvaluationConfig.enabled && hasQuestions(g.specialEvaluationConfig.surveyQuestions),
+  };
+}
+
 /** The session's grading as the score guard reads a topic's (always the survey kind of form). */
 const asConfig = (grading) => {
   const g = gradingSettings(grading);
@@ -261,7 +273,8 @@ export function finalScore(survey, special, surveyWeight, specialWeight) {
 /**
  * The session's results: per group, each form's average out of 10 and how many reviews it has,
  * and the final score. `projects` are the topic's groups; reviews of a group that no longer exists
- * are left out, as in the live session's score sheet.
+ * are left out, as in the live session's score sheet. Each form says whether the results show it
+ * (`inUse`): the session scores with it (formsInUse), or it has reviews already.
  */
 export function exhibitionResults(grading, projects, reviews) {
   const g = gradingSettings(grading);
@@ -269,11 +282,13 @@ export function exhibitionResults(grading, projects, reviews) {
     survey: { keys: new Set(scoreKeys(g.surveyQuestions)), max: surveyMaxScore(g.surveyQuestions), weight: g.surveyWeight },
     special: { keys: new Set(scoreKeys(g.specialEvaluationConfig.surveyQuestions)), max: surveyMaxScore(g.specialEvaluationConfig.surveyQuestions), weight: g.specialEvaluationConfig.weight },
   };
+  const inUse = formsInUse(grading);
   const byProject = new Map();
   for (const review of reviews || []) {
     const id = String(review.projectId);
     if (!byProject.has(id)) byProject.set(id, []);
     byProject.get(id).push(review);
+    inUse[review.form === 'special' ? 'special' : 'survey'] = true;
   }
   const rows = (projects || []).map((p) => {
     const id = String(p._id);
@@ -301,8 +316,8 @@ export function exhibitionResults(grading, projects, reviews) {
   rows.sort((a, b) => (a.groupNumber ?? Infinity) - (b.groupNumber ?? Infinity) || a.projectName.localeCompare(b.projectName, 'vi', { numeric: true }));
   return {
     forms: {
-      survey: { max: forms.survey.max, weight: forms.survey.weight },
-      special: { max: forms.special.max, weight: forms.special.weight, enabled: g.specialEvaluationConfig.enabled },
+      survey: { max: forms.survey.max, weight: forms.survey.weight, inUse: inUse.survey },
+      special: { max: forms.special.max, weight: forms.special.weight, enabled: g.specialEvaluationConfig.enabled, inUse: inUse.special },
     },
     rows,
   };

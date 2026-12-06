@@ -23,12 +23,31 @@ function fileNameOf(disposition) {
   return plain ? plain[1] : 'Ket-qua.xlsx';
 }
 
+/** "Bảng chấm chung tối đa 14 điểm, bảng đánh giá riêng tối đa 10 điểm." for the forms shown. */
+function formMaxima(forms, showSurvey, showSpecial) {
+  const one = (title, max) => (max > 0 ? `${title} tối đa ${fmt(max)} điểm` : `${title} không có mục tính điểm`);
+  const text = [showSurvey && one('bảng chấm chung', forms.survey.max), showSpecial && one('bảng đánh giá riêng', forms.special.max)]
+    .filter(Boolean)
+    .join(', ');
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+}
+
+/** How the final score is worked out from the forms shown. */
+function finalRule(showSurvey, showSpecial, sw, pw) {
+  if (!showSpecial) return 'Điểm cuối = trung bình các lượt chấm chung.';
+  if (!showSurvey) return 'Điểm cuối = trung bình các lượt đánh giá riêng.';
+  return sw + pw > 0
+    ? `Điểm cuối = (TB chấm chung × ${fmt(sw)} + TB đánh giá riêng × ${fmt(pw)}) ÷ ${fmt(sw + pw)} khi cả hai có điểm; chỉ một bên có điểm thì lấy bên đó.`
+    : 'Điểm cuối = trung bình cộng của TB chấm chung và TB đánh giá riêng (hai trọng số đều là 0); chỉ một bên có điểm thì lấy bên đó.';
+}
+
 /**
  * One exhibition session's results (src/lib/exhibitions.js), over the topic page: per group the
  * average of each form out of 10, how many reviews it has, the final score, and who scored it;
- * and the same as an Excel file. `exhibition` is the session from the list, null when closed.
+ * and the same as an Excel file. Only the forms the session uses have a column; a session without
+ * any is only for looking, and says so. `exhibition` is the session from the list, null when closed.
  */
-export function ExhibitionResults({ topicId, exhibition, onClose }) {
+export function ExhibitionResults({ topicId, exhibition, isOwner = false, onClose }) {
   // Kept while the dialog closes, so its title does not vanish mid-animation.
   const last = useRef(null);
   if (exhibition) last.current = exhibition;
@@ -101,8 +120,10 @@ export function ExhibitionResults({ topicId, exhibition, onClose }) {
   const data = state.status === 'ready' ? state.data : null;
   const forms = data?.forms;
   const rows = data?.rows || [];
-  const showSpecial = !!forms && (forms.special.enabled || rows.some((r) => r.special.count > 0));
-  const columns = showSpecial ? 6 : 5;
+  const showSurvey = !!forms?.survey.inUse;
+  const showSpecial = !!forms?.special.inUse;
+  const viewOnly = !!forms && !showSurvey && !showSpecial;
+  const columns = 4 + (showSurvey ? 1 : 0) + (showSpecial ? 1 : 0);
   const withScore = rows.filter((r) => r.final != null).length;
   const reviews = rows.reduce((sum, r) => sum + r.reviews, 0);
   const sw = forms?.survey.weight ?? 1;
@@ -118,19 +139,21 @@ export function ExhibitionResults({ topicId, exhibition, onClose }) {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-slate-600">
-            {data ? `${withScore}/${rows.length} nhóm có điểm · ${reviews} lượt chấm` : ' '}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setReload((n) => n + 1)} disabled={state.status === 'loading' || state.refreshing}>
-              {state.refreshing ? <Loader2 className="animate-spin" /> : <RefreshCw />} Làm mới
-            </Button>
-            <Button type="button" size="sm" onClick={download} disabled={downloading || !data}>
-              {downloading ? <Loader2 className="animate-spin" /> : <Download />} Tải Excel
-            </Button>
+        {!viewOnly && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-slate-600">
+              {data ? `${withScore}/${rows.length} nhóm có điểm · ${reviews} lượt chấm` : ' '}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setReload((n) => n + 1)} disabled={state.status === 'loading' || state.refreshing}>
+                {state.refreshing ? <Loader2 className="animate-spin" /> : <RefreshCw />} Làm mới
+              </Button>
+              <Button type="button" size="sm" onClick={download} disabled={downloading || !data}>
+                {downloading ? <Loader2 className="animate-spin" /> : <Download />} Tải Excel
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
         {downloadError && (
           <p className="flex items-center gap-1.5 text-sm text-red-600" role="alert">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" /> {downloadError}
@@ -144,6 +167,11 @@ export function ExhibitionResults({ topicId, exhibition, onClose }) {
             <AlertTriangle className="h-4 w-4" aria-hidden="true" /> {state.error}
             <Button type="button" variant="outline" size="sm" onClick={() => setReload((n) => n + 1)}>Thử lại</Button>
           </div>
+        ) : viewOnly ? (
+          <p className="ui-subtle px-3 py-2.5 text-sm text-slate-600">
+            Phiên này chỉ để xem, không có bảng chấm nên không có điểm.
+            {isOwner && ' Muốn chấm điểm, bấm “Sửa phiên” rồi thêm bảng chấm.'}
+          </p>
         ) : !rows.length ? (
           <p className="ui-subtle px-3 py-2.5 text-sm text-slate-500">Chủ đề chưa có dự án nào.</p>
         ) : (
@@ -154,7 +182,7 @@ export function ExhibitionResults({ topicId, exhibition, onClose }) {
                   <th scope="col" className="w-10 px-2 py-2"><span className="sr-only">Người chấm</span></th>
                   <th scope="col" className="hidden px-2 py-2 sm:table-cell">Nhóm</th>
                   <th scope="col" className="px-2 py-2">Dự án</th>
-                  <th scope="col" className="px-2 py-2 text-right">Chấm chung</th>
+                  {showSurvey && <th scope="col" className="px-2 py-2 text-right">Chấm chung</th>}
                   {showSpecial && <th scope="col" className="px-2 py-2 text-right">Đánh giá riêng</th>}
                   <th scope="col" className="px-3 py-2 text-right">Điểm cuối</th>
                 </tr>
@@ -191,10 +219,12 @@ export function ExhibitionResults({ topicId, exhibition, onClose }) {
                             </div>
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">
-                          <div className="text-slate-900">{fmt(row.survey.avg)}</div>
-                          <div className="text-xs text-slate-500">{row.survey.count} lượt</div>
-                        </td>
+                        {showSurvey && (
+                          <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">
+                            <div className="text-slate-900">{fmt(row.survey.avg)}</div>
+                            <div className="text-xs text-slate-500">{row.survey.count} lượt</div>
+                          </td>
+                        )}
                         {showSpecial && (
                           <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">
                             <div className="text-slate-900">{fmt(row.special.avg)}</div>
@@ -232,19 +262,10 @@ export function ExhibitionResults({ topicId, exhibition, onClose }) {
           </div>
         )}
 
-        {forms && (
+        {forms && !viewOnly && (
           <div className="space-y-1 text-xs text-slate-500">
-            <p>
-              Mỗi lượt chấm = tổng điểm ÷ điểm tối đa của bảng × 10. Bảng chấm chung tối đa {fmt(forms.survey.max)} điểm
-              {showSpecial ? `, bảng đánh giá riêng tối đa ${fmt(forms.special.max)} điểm` : ''}.
-            </p>
-            <p>
-              {!showSpecial
-                ? 'Điểm cuối = trung bình các lượt chấm chung.'
-                : sw + pw > 0
-                  ? `Điểm cuối = (TB chấm chung × ${fmt(sw)} + TB đánh giá riêng × ${fmt(pw)}) ÷ ${fmt(sw + pw)} khi cả hai có điểm; chỉ một bên có điểm thì lấy bên đó.`
-                  : 'Điểm cuối = trung bình cộng của TB chấm chung và TB đánh giá riêng (hai trọng số đều là 0); chỉ một bên có điểm thì lấy bên đó.'}
-            </p>
+            <p>Mỗi lượt chấm = tổng điểm ÷ điểm tối đa của bảng × 10. {formMaxima(forms, showSurvey, showSpecial)}</p>
+            <p>{finalRule(showSurvey, showSpecial, sw, pw)}</p>
           </div>
         )}
       </DialogContent>
