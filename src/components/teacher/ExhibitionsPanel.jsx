@@ -25,7 +25,7 @@ import { LoadingState } from '@/components/app/LoadingState';
 import { ExhibitionEditor } from '@/components/teacher/ExhibitionEditor';
 import { ExhibitionResults } from '@/components/teacher/ExhibitionResults';
 import { galleryItems, galleryMaterialInfo } from '@/lib/gallery';
-import { exhibitionMaterial, formQuestions, gradingSettings, hasQuestions, windowState } from '@/lib/exhibitions';
+import { exhibitionMaterial, formsInUse, gradingSettings, windowState } from '@/lib/exhibitions';
 import { scoreKeys } from '@/lib/rubricScoring';
 import { cn } from '@/lib/utils';
 
@@ -47,9 +47,10 @@ function formSizes(grading) {
   };
 }
 
-const scores = (grading) =>
-  hasQuestions(formQuestions(grading, 'survey')) ||
-  (gradingSettings(grading).specialEvaluationConfig.enabled && hasQuestions(formQuestions(grading, 'special')));
+const scores = (grading) => {
+  const used = formsInUse(grading);
+  return used.survey || used.special;
+};
 
 /**
  * The topic page's exhibition sessions (src/lib/exhibitions.js): each a public page showing one
@@ -311,7 +312,7 @@ export function ExhibitionsPanel({ topicId, topic, projects, isOwner: ownerProp,
         </span>
       </p>
 
-      <ExhibitionResults topicId={topicId} exhibition={results} onClose={() => setResults(null)} />
+      <ExhibitionResults topicId={topicId} exhibition={results} isOwner={isOwner} onClose={() => setResults(null)} />
 
       <Dialog open={!!confirm} onOpenChange={(open) => !open && setConfirm(null)}>
         <DialogContent className="max-w-sm">
