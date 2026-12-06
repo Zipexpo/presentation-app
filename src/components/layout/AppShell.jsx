@@ -11,6 +11,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { RoleSwitch } from '@/components/layout/RoleSwitch';
 import { NAV, ROLE_TITLES, areaFor, isActive } from '@/components/layout/navigation';
 import { dashboardPath } from '@/lib/roles';
+import { withReturn } from '@/lib/returnTo';
 import { isLegacyUiPath } from '@/lib/uiScope';
 import { cn } from '@/lib/utils';
 
@@ -152,7 +153,8 @@ function Topbar({ session, status, pathname, area, onMenu }) {
             </>
           ) : status === 'unauthenticated' && pathname !== '/login' ? (
             <Button asChild size="sm">
-              <Link href="/login">Đăng nhập</Link>
+              {/* Back to this page once signed in (a topic's Phòng trưng bày opened from its link). */}
+              <Link href={withReturn('/login', pathname)}>Đăng nhập</Link>
             </Button>
           ) : null}
         </div>

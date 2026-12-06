@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AuthCard } from '@/components/app/AuthCard'
 import { LoadingState } from '@/components/app/LoadingState'
+import { returnTarget, withReturn } from '@/lib/returnTo'
 import { IdCard, Loader2 } from 'lucide-react'
 
 /** Sent back here by the sign-in callback when the Google step fails. */
@@ -22,6 +23,8 @@ const linkClass = 'font-medium text-blue-700 underline-offset-4 hover:text-blue-
 
 function ActivateForm() {
   const searchParams = useSearchParams()
+  // The page the student was opening when asked to sign in (a live session, say): back there after.
+  const back = returnTarget(searchParams.get('callbackUrl'))
   const [studentId, setStudentId] = useState('')
   const [code, setCode] = useState('')
   const [error, setError] = useState(ERRORS[searchParams.get('error')] || '')
@@ -52,9 +55,10 @@ function ActivateForm() {
   const linkGoogle = () => {
     setLinking(true)
     // select_account: someone signed in to several Google accounts chooses which one to keep.
-    // Keep this callbackUrl as is: the sign-in callback spends the ticket only for it
-    // (startedFromActivate in api/auth/[...nextauth]/route.js).
-    signIn('google', { callbackUrl: '/profile?activated=1' }, { prompt: 'select_account' })
+    // Keep /profile?activated=1 as the target: the sign-in callback spends the ticket only for it
+    // (startedFromActivate in api/auth/[...nextauth]/route.js). ?next= is the page to go on to.
+    const callbackUrl = back ? `/profile?activated=1&next=${encodeURIComponent(back)}` : '/profile?activated=1'
+    signIn('google', { callbackUrl }, { prompt: 'select_account' })
   }
 
   return (
@@ -65,7 +69,7 @@ function ActivateForm() {
       footer={
         <>
           Đã kích hoạt rồi?{' '}
-          <Link href="/login" className={linkClass}>Đăng nhập</Link>
+          <Link href={withReturn('/login', back)} className={linkClass}>Đăng nhập</Link>
         </>
       }
     >

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AuthCard } from '@/components/app/AuthCard'
 import { LoadingState } from '@/components/app/LoadingState'
+import { returnTarget, withReturn } from '@/lib/returnTo'
 import { ChevronDown, GraduationCap, Loader2, LogIn } from 'lucide-react'
 
 /** Codes thrown by authorize() (api/auth/[...nextauth]) and the flags other pages send here. */
@@ -40,25 +41,15 @@ function rememberMethod(method) {
   }
 }
 
-/** Same-site paths only, or /login?callbackUrl=https://elsewhere would forward people off-site. */
-function safePath(p) {
-  // Parsed, not prefix-checked: "/\evil.com" or "/<tab>/evil.com" start with "/" but browsers
-  // read them as another site.
-  if (!p || !p.startsWith('/')) return '/'
-  try {
-    const u = new URL(p, 'http://site.invalid')
-    return u.origin === 'http://site.invalid' ? u.pathname + u.search + u.hash : '/'
-  } catch {
-    return '/'
-  }
-}
-
 const linkClass = 'font-medium text-blue-700 underline-offset-4 hover:text-blue-800 hover:underline'
 
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const callbackUrl = safePath(searchParams.get('callbackUrl'))
+  // The page to open once signed in: same-site only, or /login?callbackUrl=https://elsewhere would
+  // forward people off-site. After an error at Google, NextAuth sends it back as an absolute URL.
+  const callbackUrl =
+    returnTarget(searchParams.get('callbackUrl'), typeof window === 'undefined' ? undefined : window.location.origin) || '/'
   const flagError = searchParams.get('error')
   const notice = searchParams.get('profileCompleted') ? NOTICES.profileCompleted : searchParams.get('reset') ? NOTICES.reset : null
 
@@ -159,7 +150,7 @@ function LoginForm() {
           </p>
           <p className="mt-1">Xác nhận bằng MSSV và ngày sinh, rồi liên kết Google. Không cần email.</p>
           <Button asChild variant="outline" className="mt-3 w-full font-semibold">
-            <Link href="/activate">Kích hoạt bằng MSSV</Link>
+            <Link href={withReturn('/activate', callbackUrl)}>Kích hoạt bằng MSSV</Link>
           </Button>
         </div>
 

@@ -13,6 +13,10 @@ import { subscribeTopic, startHeartbeat } from '@/lib/realtime'
 import RubricMatrix from '@/components/live/RubricMatrix'
 import MaterialViewer from '@/components/live/MaterialViewer'
 import { rubricTable, surveyMaxScore, formatScore, scoreKeys } from '@/lib/rubricScoring'
+import { withReturn } from '@/lib/returnTo'
+
+/** The sign-in page, coming back to this live session afterwards. */
+const loginHere = () => withReturn('/login', window.location.pathname + window.location.search)
 
 export default function StudentLivePage() {
     const { topicId } = useParams()
@@ -103,7 +107,7 @@ export default function StudentLivePage() {
 
                     // Strict Auth Check if NOT guest mode
                     if (status === 'unauthenticated' && !data.config?.allowGuest) {
-                        router.push('/login');
+                        router.push(loginHere());
                         return;
                     }
 
@@ -119,7 +123,7 @@ export default function StudentLivePage() {
                         setMyReviews([]); // Clear reviews for new project
                     }
                 } else if (res.status === 401) {
-                    if (status === 'unauthenticated') router.push('/login');
+                    if (status === 'unauthenticated') router.push(loginHere());
                 }
             } catch (err) {
                 console.error("Polling error", err);

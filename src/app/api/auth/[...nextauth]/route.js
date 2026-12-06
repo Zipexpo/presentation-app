@@ -9,6 +9,7 @@ import { checkPassword } from '@/lib/passwordLogin';
 import { STUDENT_DOMAINS } from '@/lib/registration';
 import { TICKET_COOKIE, verifyTicket, activationStatus, pushLog } from '@/lib/activation';
 import { rolesFor, asksForPassword } from '@/lib/roles';
+import { withReturn } from '@/lib/returnTo';
 
 /** Emails are matched case-insensitively ("An@x.com" signed up, "an@x.com" typed). */
 function findUserByEmail(email) {
@@ -59,20 +60,45 @@ async function dropUnusedTempPassword(u) {
  * naming one account; the Google account just used becomes that student's sign-in.
  * Returns undefined when there is no ticket (an ordinary sign-in), true once linked, or an error URL.
  */
+/** The callbackUrl NextAuth keeps in a cookie while Google/Microsoft has the person, parsed. */
+function pendingCallback(jar) {
+  const raw =
+    jar.get('__Secure-next-auth.callback-url')?.value ?? jar.get('next-auth.callback-url')?.value;
+  if (!raw) return null;
+  try {
+    // Next hands cookie values over decoded. Decoding again would split a ?next= holding "&".
+    const value = /^(https?%3A|%2F)/i.test(raw) ? decodeURIComponent(raw) : raw;
+    return new URL(value, 'http://localhost');
+  } catch {
+    return null;
+  }
+}
+
+const isActivateReturn = (url) =>
+  url?.pathname === '/profile' && url.searchParams.get('activated') === '1';
+
 // Only a Google round trip started by /activate's own button may spend the ticket: NextAuth keeps
 // that button's callbackUrl (/profile?activated=1) in a cookie until Google sends the person back.
 // Otherwise a ticket left on a shared computer (MSSV + birthday typed, Google never pressed) would
 // bind whoever next presses "Google" on /login, within its 15 minutes, to that student.
 function startedFromActivate(jar) {
-  const raw =
-    jar.get('__Secure-next-auth.callback-url')?.value ?? jar.get('next-auth.callback-url')?.value;
-  if (!raw) return false;
+  return isActivateReturn(pendingCallback(jar));
+}
+
+/**
+ * An error stop on /login or /activate that keeps the page the person was opening: the
+ * callbackUrl of this sign-in, or for /activate's button the ?next= it carries.
+ */
+async function stopAt(page, code) {
+  let back = null;
   try {
-    const url = new URL(decodeURIComponent(raw), 'http://localhost');
-    return url.pathname === '/profile' && url.searchParams.get('activated') === '1';
+    const { cookies } = await import('next/headers');
+    const url = pendingCallback(await cookies());
+    back = isActivateReturn(url) ? url.searchParams.get('next') : url && url.pathname + url.search;
   } catch {
-    return false;
+    // No request cookies here: stop without a way back.
   }
+  return withReturn(`${page}?error=${code}`, back);
 }
 
 async function finishActivation(account, profile, user) {
@@ -88,14 +114,14 @@ async function finishActivation(account, profile, user) {
   }
 
   const ticket = verifyTicket(raw);
-  if (!ticket) return '/activate?error=expired';
+  if (!ticket) return stopAt('/activate', 'expired');
   const target = await User.findById(ticket.uid);
-  if (!target || target.activation?.ticketNonce !== ticket.nonce) return '/activate?error=expired';
-  if (target.active === false) return '/login?error=disabled';
-  if (activationStatus(target) === 'locked') return '/activate?error=locked';
+  if (!target || target.activation?.ticketNonce !== ticket.nonce) return stopAt('/activate', 'expired');
+  if (target.active === false) return stopAt('/login', 'disabled');
+  if (activationStatus(target) === 'locked') return stopAt('/activate', 'locked');
 
   const owner = await User.findOne(sameProviderAccount(account));
-  if (owner && !owner._id.equals(target._id)) return '/activate?error=google_taken';
+  if (owner && !owner._id.equals(target._id)) return stopAt('/activate', 'google_taken');
 
   const providerEmail = profile?.email || user?.email || '';
   const update = {
@@ -130,7 +156,7 @@ async function finishActivation(account, profile, user) {
     update,
     { new: true }
   );
-  if (!done) return '/activate?error=expired';
+  if (!done) return stopAt('/activate', 'expired');
   Object.assign(user, sessionFields(done));
   return true;
 }
@@ -266,8 +292,8 @@ export const authOptions = {
       // refused as "not a student email", although the profile page promised it would work.
       const linkedOwner = await User.findOne(sameProviderAccount(account));
       if (linkedOwner) {
-        if (linkedOwner.active === false) return '/login?error=disabled';
-        if (linkedOwner.activation?.locked) return '/login?error=locked';
+        if (linkedOwner.active === false) return stopAt('/login', 'disabled');
+        if (linkedOwner.activation?.locked) return stopAt('/login', 'locked');
         Object.assign(user, sessionFields(await dropUnusedTempPassword(linkedOwner)));
         return true;
       }
@@ -275,8 +301,8 @@ export const authOptions = {
       // For social providers (Google/Microsoft)
       const email = profile?.email || user?.email;
       const existingUser = await findUserByEmail(email);
-      if (existingUser && existingUser.active === false) return '/login?error=disabled';
-      if (existingUser?.activation?.locked) return '/login?error=locked';
+      if (existingUser && existingUser.active === false) return stopAt('/login', 'disabled');
+      if (existingUser?.activation?.locked) return stopAt('/login', 'locked');
 
       // If user exists (via email/password)
       if (existingUser) {
@@ -327,7 +353,7 @@ export const authOptions = {
       // student account here.
       const domain = String(email || '').split('@')[1]?.toLowerCase() || '';
       const domainRole = await DomainRole.findOne({ domain });
-      if (!domainRole && !STUDENT_DOMAINS.includes(domain)) return '/login?error=not_student_email';
+      if (!domainRole && !STUDENT_DOMAINS.includes(domain)) return stopAt('/login', 'not_student_email');
       const role = domainRole?.role || 'student';
 
       const newUser = new User({

@@ -1,8 +1,11 @@
 import { getToken } from 'next-auth/jwt';
 import { NextResponse } from 'next/server';
+import { returnTarget, withReturn } from '@/lib/returnTo';
 
 export async function middleware(req) {
   const path = req.nextUrl.pathname;
+  // This page with its query, to come back to once the person has signed in.
+  const here = path + req.nextUrl.search;
   const token = await getToken({ req });
 
   // Skip middleware for all API routes so they can handle their own auth
@@ -23,19 +26,21 @@ export async function middleware(req) {
   // signed-in person must still be able to open the link from their email.
   const authRoutes = ['/login', '/register', '/activate', '/forgot-password', '/error'];
 
-  // If accessing auth route while authenticated
+  // If accessing auth route while authenticated: on to the page the sign-in was for, if any
+  // (signed in meanwhile in another tab, say).
   if (authRoutes.includes(path) && token) {
-    return NextResponse.redirect(new URL('/', req.url));
+    const back = returnTarget(req.nextUrl.searchParams.get('callbackUrl'), req.nextUrl.origin);
+    return NextResponse.redirect(new URL(back || '/', req.url));
   }
 
-  // Force users with incomplete profiles to complete them
+  // Force users with incomplete profiles to complete them, then come back here
   if (
     token &&
     token.profileCompleted === false &&
     path !== '/complete-profile' &&
     path !== '/logout'
   ) {
-    return NextResponse.redirect(new URL('/complete-profile', req.url));
+    return NextResponse.redirect(new URL(withReturn('/complete-profile', here), req.url));
   }
 
   // If accessing protected route without auth
@@ -50,9 +55,7 @@ export async function middleware(req) {
       return NextResponse.next();
     }
 
-    return NextResponse.redirect(
-      new URL(`/login?callbackUrl=${encodeURIComponent(path)}`, req.url)
-    );
+    return NextResponse.redirect(new URL(withReturn('/login', here), req.url));
   }
 
   // Role-based redirects

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
 import { RoleSwitch } from '@/components/layout/RoleSwitch'
+import { withReturn } from '@/lib/returnTo'
 
 export function Navbar() {
   const { data: session, status } = useSession()
@@ -70,7 +71,8 @@ export function Navbar() {
             </>
           ) : (
             <>
-              <Link href="/login">
+              {/* Back to this page once signed in: a guest on a live session signing in to score. */}
+              <Link href={withReturn('/login', pathname)}>
                 <Button variant="outline" size="sm">
                   Login
                 </Button>

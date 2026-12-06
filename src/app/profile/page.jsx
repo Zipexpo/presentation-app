@@ -4,7 +4,9 @@ import { redirect } from 'next/navigation';
 import { connectToDB } from '@/lib/db';
 import User from '@/models/User';
 import AccountLinker from './AccountLinker';
+import ContinueTo from './ContinueTo';
 import { linkedLogins, hasOwnPassword } from '@/lib/activation';
+import { returnTarget } from '@/lib/returnTo';
 import { User as UserIcon, Mail, ShieldAlert, Link2 } from 'lucide-react';
 import { PageHeader } from '@/components/app/PageHeader';
 import { Panel } from '@/components/app/Panel';
@@ -28,6 +30,8 @@ export default async function ProfilePage({ searchParams }) {
     const flash = sp.error === 'AccountAlreadyLinked' ? FLASH.AccountAlreadyLinked()
         : sp.activated ? FLASH.activated()
         : sp.linked ? FLASH.linked(sp.linked) : null;
+    // /activate passes on the page the student was opening when asked to sign in.
+    const next = flash?.ok && sp.activated ? returnTarget(sp.next) : null;
     const session = await getServerSession(authOptions);
     if (!session) redirect('/login');
 
@@ -57,6 +61,7 @@ export default async function ProfilePage({ searchParams }) {
                     className={`mb-6 rounded-xl border px-4 py-3 text-sm ${flash.ok ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800' : 'border-red-200 bg-red-50/80 text-red-700'}`}
                 >
                     {flash.text}
+                    {next && <ContinueTo href={next} />}
                 </div>
             )}
 

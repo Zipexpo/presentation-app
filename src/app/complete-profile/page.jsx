@@ -9,6 +9,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AuthCard } from '@/components/app/AuthCard'
 import { LoadingState } from '@/components/app/LoadingState'
+import { returnTarget, withReturn } from '@/lib/returnTo'
+
+/** The page the person was opening when the middleware stopped them here (its ?callbackUrl=). */
+const comeBackTo = () => returnTarget(new URLSearchParams(window.location.search).get('callbackUrl'))
 
 export default function CompleteProfilePage() {
   const { data: session, status } = useSession()
@@ -21,10 +25,10 @@ export default function CompleteProfilePage() {
 
   useEffect(() => {
     if (status === 'unauthenticated') {
-      router.replace('/login')
+      router.replace(withReturn('/login', comeBackTo()))
     }
     if (status === 'authenticated' && session?.user?.profileCompleted) {
-      router.replace('/')
+      router.replace(comeBackTo() || '/')
     }
   }, [status, session, router])
 
@@ -54,8 +58,9 @@ export default function CompleteProfilePage() {
         throw new Error(data.error || 'Không lưu được, thử lại.')
       }
 
-      // Profile saved; sign out so the user can log in with the new password
-      await signOut({ callbackUrl: '/login?profileCompleted=1' })
+      // Profile saved; sign out so the user can log in with the new password, then go on to the
+      // page they were opening
+      await signOut({ callbackUrl: withReturn('/login?profileCompleted=1', comeBackTo()) })
     } catch (err) {
       setError(err.message)
     } finally {
