@@ -8,7 +8,7 @@ import DomainRole from '@/models/DomainRole';
 import { checkPassword } from '@/lib/passwordLogin';
 import { STUDENT_DOMAINS } from '@/lib/registration';
 import { TICKET_COOKIE, verifyTicket, activationStatus, pushLog } from '@/lib/activation';
-import { rolesFor } from '@/lib/roles';
+import { rolesFor, asksForPassword } from '@/lib/roles';
 
 /** Emails are matched case-insensitively ("An@x.com" signed up, "an@x.com" typed). */
 function findUserByEmail(email) {
@@ -16,13 +16,20 @@ function findUserByEmail(email) {
   return User.findOne({ email: new RegExp(`^${escaped}$`, 'i') });
 }
 
+/**
+ * False sends the person to /complete-profile to choose a password. Only students get that step.
+ * Teachers and admins never need a password here, even when their row still says false: created
+ * before this rule, or by a partner app (the schema default is false).
+ */
+const profileDone = (u) => u.profileCompleted !== false || !asksForPassword(u.role);
+
 /** The fields the session carries, always taken from the database row. */
 function sessionFields(u) {
   return {
     id: u._id,
     role: u.role,
     mustChangePassword: !!u.mustChangePassword,
-    profileCompleted: u.profileCompleted !== false,
+    profileCompleted: profileDone(u),
     sessionVersion: u.sessionVersion || 0,
   };
 }
@@ -30,6 +37,22 @@ function sessionFields(u) {
 const sameProviderAccount = (account) => ({
   accounts: { $elemMatch: { provider: account.provider, providerAccountId: account.providerAccountId } },
 });
+
+/**
+ * A teacher or admin who signs in with Google/Microsoft has no use for the temporary password an
+ * import or a partner app emailed them. Drop it, as /activate does for students, instead of
+ * stopping them on the forced "change password" screen. Whoever signs in with that temporary
+ * password still has to replace it first.
+ */
+async function dropUnusedTempPassword(u) {
+  if (!u.mustChangePassword || asksForPassword(u.role)) return u;
+  const fresh = await User.findByIdAndUpdate(
+    u._id,
+    { $set: { mustChangePassword: false }, $unset: { password: 1 } },
+    { new: true }
+  );
+  return fresh || u;
+}
 
 /**
  * The last step of /activate. MSSV + code were accepted there and left a signed ticket cookie
@@ -139,15 +162,9 @@ export const authOptions = {
         if (user.active === false) throw new Error('disabled');
         if (user.activation?.locked) throw new Error('locked');
 
-        return {
-          id: user._id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-          profileCompleted: user.profileCompleted,
-          mustChangePassword: user.mustChangePassword,
-          sessionVersion: user.sessionVersion || 0,
-        };
+        // Same flags as a Google sign-in: a teacher whose row says profileCompleted false is not
+        // sent to /complete-profile, only asked to replace a temporary password.
+        return { email: user.email, name: user.name, ...sessionFields(user) };
       }
     }),
 
@@ -251,7 +268,7 @@ export const authOptions = {
       if (linkedOwner) {
         if (linkedOwner.active === false) return '/login?error=disabled';
         if (linkedOwner.activation?.locked) return '/login?error=locked';
-        Object.assign(user, sessionFields(linkedOwner));
+        Object.assign(user, sessionFields(await dropUnusedTempPassword(linkedOwner)));
         return true;
       }
 
@@ -286,20 +303,21 @@ export const authOptions = {
 
         // Google/Microsoft just proved this address belongs to the person. If the account was
         // still waiting for its emailed link, whoever registered it may not be them: drop that
-        // password and pending link, and let them set their own on /complete-profile.
+        // password and pending link. A student then sets their own on /complete-profile; a
+        // teacher or admin does not need one.
         if (!existingUser.emailVerified) {
           existingUser.emailVerified = true;
           existingUser.password = undefined;
           existingUser.verificationToken = undefined;
           existingUser.verificationTokenExpires = undefined;
           existingUser.verificationReturnTo = undefined;
-          existingUser.profileCompleted = false;
+          existingUser.profileCompleted = !asksForPassword(existingUser.role);
           await existingUser.save();
         }
 
         // Update user object for session (both flags too: a returning Google user skipped the
         // forced password change and the profile completion otherwise).
-        Object.assign(user, sessionFields(existingUser));
+        Object.assign(user, sessionFields(await dropUnusedTempPassword(existingUser)));
         return true;
       }
 
@@ -324,7 +342,8 @@ export const authOptions = {
           accessToken: account.access_token,
           refreshToken: account.refresh_token
         }],
-        profileCompleted: false,
+        // A student chooses a password next, on /complete-profile; a teacher or admin never has to.
+        profileCompleted: !asksForPassword(role),
       });
 
       await newUser.save();
@@ -382,7 +401,11 @@ export const authOptions = {
         // A role change by an admin applies now, not when this 30-day token expires: a role the
         // account no longer has falls back to its own, and the switch lists what it has today.
         const roles = rolesFor(fresh.role);
-        return { ...token, roles, role: roles.includes(token.role) ? token.role : fresh.role };
+        const next = { ...token, roles, role: roles.includes(token.role) ? token.role : fresh.role };
+        // A teacher or admin already held on /complete-profile gets through at once. A student's
+        // flag stays what sign-in set: that page signs them out once they have chosen a password.
+        if (!asksForPassword(fresh.role)) next.profileCompleted = true;
+        return next;
       }
       return token;
     },
