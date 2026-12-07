@@ -391,6 +391,16 @@
     background-color 0.35s;
 }
 
+/* No single word left alone on a title's or text's last line. */
+.home-card h3,
+.home-steps-list .home-card p {
+  text-wrap: balance;
+}
+
+.home-card p {
+  text-wrap: pretty;
+}
+
 .home-card:hover {
   transform: translateY(-6px);
   background: rgb(255 255 255 / 0.88);
@@ -522,24 +532,35 @@
 
 /* ---------- The presenter beside the features and the steps ---------- */
 
-/* On phones she stands above the sections. From 1024px she stands to their left, her open hand
-   towards them, and stays in view while they scroll by. */
+/* She stands to the left of the sections, her open hand towards them, and stays in view while they
+   scroll by. Below 1024px that is in the lower left corner of the screen, against its edge, under the
+   sections, which keep to the right. */
 .home-tour {
-  margin-inline: auto;
-  width: 100%;
-  max-width: 72rem;
+  /* Her height: never more than a phone held sideways shows under the page header. */
+  --host-h: clamp(11.5rem, min(57vw, 100vh - 7rem), 22rem);
+  display: grid;
+  /* With her arm stretched out she is 0.44 of her height wide. */
+  grid-template-columns: calc(var(--host-h) * 0.45) minmax(0, 1fr);
+}
+
+.home-tour-body {
+  position: relative;
+  z-index: 1;
 }
 
 .home-host {
   display: flex;
-  justify-content: center;
-  padding-top: 3rem;
+  align-items: flex-end;
 }
 
 .home-host-figure {
-  position: relative;
-  height: 15rem;
+  position: sticky;
+  bottom: 0.75rem;
+  flex-shrink: 0;
+  height: var(--host-h);
   aspect-ratio: 336 / 704;
+  /* The video has a little empty space left of her. */
+  margin-left: calc(var(--host-h) * -0.016);
 }
 
 /* A soft light behind her. */
@@ -566,14 +587,35 @@
   background: radial-gradient(closest-side, rgb(30 64 175 / 0.28), transparent);
 }
 
-/* The features' heading comes right under her on phones. */
+.home-tour .home-section {
+  padding-left: 0;
+}
+
 .home-tour-body > .home-section:first-child {
-  padding-top: 2rem;
+  padding-top: 2.5rem;
+}
+
+/* Beside her the cards are narrow, so they leave their text more room. */
+@media (max-width: 1023.98px) {
+  .home-steps-list .home-card {
+    padding-inline: 1rem;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .home-tour .home-card {
+    padding: 1.15rem 1rem;
+  }
+
+  .home-tour .home-card-icon {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
 }
 
 @media (min-width: 1024px) {
   .home-tour {
-    display: grid;
+    margin-inline: auto;
     grid-template-columns: 13.5rem minmax(0, 1fr);
     column-gap: 2.5rem;
     max-width: 80rem;
@@ -586,8 +628,8 @@
   }
 
   .home-host-figure {
-    position: sticky;
     top: 6rem;
+    bottom: auto;
     height: min(28rem, calc(100vh - 8rem));
     height: min(28rem, calc(100svh - 8rem));
     margin-inline: auto;
