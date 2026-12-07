@@ -4,9 +4,9 @@ import { AlphaVideo } from '@/components/home/AlphaVideo';
 import { Reveal } from '@/components/home/Reveal';
 
 /**
- * The presenter from the video, for the sections under the hero. On phones she stands above them;
- * from 1024px she stands to their left, her open hand towards them, and stays in view while they
- * scroll by (see .home-tour in src/app/home.css).
+ * The presenter from the video, left of the sections under the hero, her open hand towards them. She
+ * stays in view while they scroll by: from 1024px in a column of her own, on smaller screens in the
+ * lower left corner (see .home-tour in src/app/home.css).
  */
 export function HomePresenter() {
   return (

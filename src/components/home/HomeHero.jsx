@@ -4,9 +4,12 @@ import { useEffect, useRef } from 'react';
 import { HomeActions } from '@/components/home/HomeActions';
 
 /*
- * The illustration (public/landing/backdrop.webp, 1672 × 941) is shown whole, with the text in its
- * empty middle. Everything that moves is a layer on top of it. Positions are percentages of the
- * picture, so each glow stays on its doodle at every screen size.
+ * The illustration (public/landing/backdrop.webp, 1672 × 941) has an empty middle for the text.
+ * Everything that moves is a layer on top of it. Positions are percentages of the picture, so each
+ * glow stays on its doodle at every screen size.
+ *
+ * From 768px the text sits in that middle. A phone is too narrow for it, so there the art is drawn
+ * twice, the picture's top above the text and its bottom below it (.home-hero-art in home.css).
  */
 
 /** Soft halos that pulse over the picture's stars, hearts, tick bubble and upload cloud. */
@@ -46,6 +49,59 @@ const SPARKLES = [
 const SPARKLE_PATH = 'M12 0C12.9 6.6 17.4 11.1 24 12 17.4 12.9 12.9 17.4 12 24 11.1 17.4 6.6 12.9 0 12 6.6 11.1 11.1 6.6 12 0Z';
 const HEART_PATH =
   'M12 21.3C6.4 17.1 2 13.4 2 8.6 2 5.6 4.3 3.3 7.2 3.3c1.9 0 3.6 1 4.8 2.6 1.2-1.6 2.9-2.6 4.8-2.6 2.9 0 5.2 2.3 5.2 5.3 0 4.8-4.4 8.5-10 12.7Z';
+
+/** The picture and what moves on it. `lower`: the copy that shows the picture's bottom on phones. */
+function HeroArt({ lower = false }) {
+  return (
+    <div className={lower ? 'home-hero-art is-lower' : 'home-hero-art'} aria-hidden="true">
+      <div className="home-hero-paper">
+        <div className="home-hero-stage">
+          <div className="home-hero-layer home-hero-picture">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/landing/backdrop.webp"
+              alt=""
+              width={1672}
+              height={941}
+              fetchPriority="high"
+              draggable={false}
+              className="home-hero-backdrop"
+            />
+            {GLOWS.map((g) => (
+              <span
+                key={`${g.x}-${g.y}`}
+                className={`home-glow is-${g.tone}`}
+                style={{ left: `${g.x}%`, top: `${g.y}%`, width: `${g.size}%`, '--d': `${g.delay}s` }}
+              />
+            ))}
+            {HEARTS.map((h) => (
+              <svg
+                key={`${h.x}-${h.delay}`}
+                className="home-heart"
+                viewBox="0 0 24 24"
+                style={{ left: `${h.x}%`, top: `${h.y}%`, '--d': `${h.delay}s`, '--drift': h.drift }}
+              >
+                <path d={HEART_PATH} />
+              </svg>
+            ))}
+          </div>
+          <div className="home-hero-layer home-hero-twinkles">
+            {SPARKLES.map((s) => (
+              <svg
+                key={`${s.x}-${s.y}`}
+                className={`home-sparkle is-${s.tone}`}
+                viewBox="0 0 24 24"
+                style={{ left: `${s.x}%`, top: `${s.y}%`, width: `${s.size}%`, '--d': `${s.delay}s`, '--t': `${s.dur}s` }}
+              >
+                <path d={SPARKLE_PATH} />
+              </svg>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function HomeHero() {
   const heroRef = useRef(null);
@@ -89,6 +145,7 @@ export function HomeHero() {
 
   return (
     <section ref={heroRef} className="home-hero" aria-labelledby="home-title">
+      <HeroArt />
       <div className="home-hero-copy">
         {/* &nbsp; keeps two-syllable words such as "đánh giá" on one line. */}
         <h1 id="home-title" className="home-title home-rise" style={{ '--d': '0.1s' }}>
@@ -100,54 +157,7 @@ export function HomeHero() {
         </p>
         <HomeActions className="home-rise mt-7" style={{ '--d': '0.34s' }} />
       </div>
-
-      <div className="home-hero-art" aria-hidden="true">
-        <div className="home-hero-paper">
-          <div className="home-hero-stage">
-            <div className="home-hero-layer home-hero-picture">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/landing/backdrop.webp"
-                alt=""
-                width={1672}
-                height={941}
-                fetchPriority="high"
-                draggable={false}
-                className="home-hero-backdrop"
-              />
-              {GLOWS.map((g) => (
-                <span
-                  key={`${g.x}-${g.y}`}
-                  className={`home-glow is-${g.tone}`}
-                  style={{ left: `${g.x}%`, top: `${g.y}%`, width: `${g.size}%`, '--d': `${g.delay}s` }}
-                />
-              ))}
-              {HEARTS.map((h) => (
-                <svg
-                  key={`${h.x}-${h.delay}`}
-                  className="home-heart"
-                  viewBox="0 0 24 24"
-                  style={{ left: `${h.x}%`, top: `${h.y}%`, '--d': `${h.delay}s`, '--drift': h.drift }}
-                >
-                  <path d={HEART_PATH} />
-                </svg>
-              ))}
-            </div>
-            <div className="home-hero-layer home-hero-twinkles">
-              {SPARKLES.map((s) => (
-                <svg
-                  key={`${s.x}-${s.y}`}
-                  className={`home-sparkle is-${s.tone}`}
-                  viewBox="0 0 24 24"
-                  style={{ left: `${s.x}%`, top: `${s.y}%`, width: `${s.size}%`, '--d': `${s.delay}s`, '--t': `${s.dur}s` }}
-                >
-                  <path d={SPARKLE_PATH} />
-                </svg>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+      <HeroArt lower />
     </section>
   );
 }
