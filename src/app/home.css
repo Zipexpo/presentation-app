@@ -1,8 +1,8 @@
 /*
- * Home page (src/app/page.jsx and src/components/home/*). The hero shows the illustration
- * public/landing/backdrop.webp whole; what moves is layered on top of it (halos, sparkles, rising
- * hearts, a slow drift with the mouse). The presenter video (AlphaVideo) stands beside the sections
- * under it.
+ * Home page (src/app/page.jsx and src/components/home/*). The hero's text sits in the empty middle
+ * of the illustration public/landing/backdrop.webp (on phones, between the picture's top and its
+ * bottom); what moves is layered on top of it (halos, sparkles, rising hearts, a slow drift with the
+ * mouse). The presenter video (AlphaVideo) stands beside the sections under it.
  */
 
 .home-page {
@@ -19,6 +19,8 @@
   isolation: isolate;
   display: flex;
   flex-direction: column;
+  /* The picture's own paper colour, fading into the page at the bottom. */
+  background: linear-gradient(to bottom, #fef9f8 calc(100% - 4rem), rgb(254 249 248 / 0));
 }
 
 .home-hero-copy {
@@ -27,7 +29,7 @@
   margin-inline: auto;
   width: 100%;
   max-width: 38rem;
-  padding: 2.25rem 1.25rem 0;
+  padding: 0 1.25rem 1.5rem;
   text-align: center;
 }
 
@@ -90,31 +92,53 @@
   animation: home-shine 5s ease-in-out 2.4s infinite;
 }
 
-/* The illustration. On phones it is shown whole under the text; from 1024px the text sits on it. */
+/*
+ * The illustration. Phones: the text goes between the picture's top and its bottom, drawn by two
+ * copies of the art. The upper box shows the picture down to the running pupil's feet (39% of its
+ * height), but on its right only down to 31%, above the upload cloud. The lower box (.is-lower)
+ * shows it from under the clipboard and the folder (58%). From 768px there is one box under the text.
+ */
 .home-hero-art {
   position: relative;
   width: 100%;
-  aspect-ratio: 1672 / 941;
-  margin-top: 1.25rem;
+  aspect-ratio: 1672 / 370;
   overflow: hidden;
   container-type: size;
+}
+
+.home-hero-art.is-lower {
+  aspect-ratio: 1672 / 391;
 }
 
 .home-hero-paper {
   position: absolute;
   inset: 0;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1rem, #000 calc(100% - 2.5rem), transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 1rem, #000 calc(100% - 2.5rem), transparent);
+  -webkit-mask:
+    linear-gradient(#000 94%, transparent) left / 60% 100% no-repeat,
+    linear-gradient(#000 72%, transparent 80%) right / 40% 100% no-repeat;
+  mask:
+    linear-gradient(#000 94%, transparent) left / 60% 100% no-repeat,
+    linear-gradient(#000 72%, transparent 80%) right / 40% 100% no-repeat;
 }
 
-/* The whole picture, as large as the art box allows (cqw/cqh: the art box's size). */
+.is-lower .home-hero-paper {
+  -webkit-mask: linear-gradient(transparent, #000 5%, #000 calc(100% - 2.5rem), transparent);
+  mask: linear-gradient(transparent, #000 5%, #000 calc(100% - 2.5rem), transparent);
+}
+
+/* The whole picture (cqw: the art box's width), hanging from the top of the upper box and standing
+   on the bottom of the lower one. */
 .home-hero-stage {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: min(100cqw, 177.68cqh);
+  left: 0;
+  top: 0;
+  width: 100cqw;
   aspect-ratio: 1672 / 941;
-  translate: -50% -50%;
+}
+
+.is-lower .home-hero-stage {
+  top: auto;
+  bottom: 0;
 }
 
 .home-hero-layer {
@@ -190,14 +214,90 @@
   animation: home-twinkle var(--t, 3.5s) ease-in-out var(--d, 0s) infinite backwards;
 }
 
-@media (min-width: 1024px) {
-  /* About three quarters of the picture's height at full width, so the sections below peek in. The
-     picture's own paper colour continues on both sides of it and fades into the page at the bottom. */
+@media (min-width: 768px) {
+  /* The text sits on the picture, in its empty middle. The lower part of that middle is widest
+     around 46% of the picture's width (between the board and the students), so the text is centred
+     there. The picture's paper colour fades into the page at the bottom. */
   .home-hero {
-    --hero-h: clamp(530px, min(43.3vw, calc(77vh - 3rem)), 800px);
     display: block;
     height: var(--hero-h);
     background: linear-gradient(to bottom, #fef9f8 calc(100% - 7rem), rgb(254 249 248 / 0));
+  }
+
+  .home-hero-copy {
+    position: absolute;
+    top: 50%;
+    width: 64%;
+    max-width: none;
+    padding: 0;
+    translate: -50% -50%;
+  }
+
+  .home-hero-art {
+    position: absolute;
+    inset: 0;
+    aspect-ratio: auto;
+  }
+
+  .home-hero-art.is-lower {
+    display: none;
+  }
+
+  .home-hero-paper {
+    -webkit-mask: linear-gradient(to bottom, #000 calc(100% - 3.5rem), transparent);
+    mask: linear-gradient(to bottom, #000 calc(100% - 3.5rem), transparent);
+  }
+
+  .home-hero-stage {
+    top: 50%;
+  }
+}
+
+/* Tablets and narrow windows: the picture is never smaller than at 1024px, where the text just fits
+   in its middle, and fills the hero's width. A hero narrower than the picture cuts its sides, the
+   right more than the left, since the text sits left of the picture's middle. */
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .home-hero {
+    --hero-h: max(56.28vw, 530px);
+    --pic-w: max(100%, var(--hero-h) * 1.7768);
+  }
+
+  .home-hero-copy {
+    left: calc((100% - var(--pic-w)) * 0.3 + var(--pic-w) * 0.46);
+  }
+
+  .home-title {
+    font-size: 2rem;
+  }
+
+  .home-lead {
+    max-width: 28rem;
+    font-size: 1rem;
+  }
+
+  /* Where the picture is cut, its sides fade out instead of ending sharply. */
+  .home-hero-paper {
+    -webkit-mask:
+      linear-gradient(to bottom, #000 calc(100% - 3.5rem), transparent),
+      linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
+    -webkit-mask-composite: source-in, xor;
+    mask:
+      linear-gradient(to bottom, #000 calc(100% - 3.5rem), transparent),
+      linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
+    mask-composite: intersect;
+  }
+
+  .home-hero-stage {
+    left: calc((100% - var(--pic-w)) * 0.3);
+    width: var(--pic-w);
+    translate: 0 -50%;
+  }
+}
+
+@media (min-width: 1024px) {
+  /* About three quarters of the picture's height at full width, so the sections below peek in. */
+  .home-hero {
+    --hero-h: clamp(530px, min(43.3vw, calc(77vh - 3rem)), 800px);
   }
 
   @supports (height: 1svh) {
@@ -206,17 +306,9 @@
     }
   }
 
-  /* In the picture's empty middle. Its lower part is widest around 46% of the picture's width
-     (between the board and the students), so the text is centred there: 4% of the picture's width
-     (1.7768 × its height) left of the middle. */
+  /* 46% of the picture: 4% of its width (1.7768 × its height) left of the middle. */
   .home-hero-copy {
-    position: absolute;
     left: calc(50% - var(--hero-h) * 0.071);
-    top: 50%;
-    width: 64%;
-    max-width: none;
-    padding: 0;
-    translate: -50% -50%;
   }
 
   .home-title {
@@ -228,20 +320,12 @@
     font-size: clamp(1rem, 0.65rem + 0.55vw, 1.3rem);
   }
 
-  .home-hero-art {
-    position: absolute;
-    inset: 0;
-    aspect-ratio: auto;
-    margin: 0;
-  }
-
-  .home-hero-paper {
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 3.5rem), transparent);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 3.5rem), transparent);
-  }
-
-  /* The hero is wider than the picture, whose sides fade into the page. */
+  /* The whole picture, as large as the hero allows (cqw/cqh: the art box's size). The hero is wider
+     than the picture, whose sides fade into the paper colour. */
   .home-hero-stage {
+    left: 50%;
+    width: min(100cqw, 177.68cqh);
+    translate: -50% -50%;
     -webkit-mask-image: linear-gradient(to right, transparent, #000 3%, #000 97%, transparent);
     mask-image: linear-gradient(to right, transparent, #000 3%, #000 97%, transparent);
   }
