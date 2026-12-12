@@ -89,9 +89,10 @@ const PresentationSidebar = memo(function PresentationSidebar({
     }
     const standardMax = calculateMaxScore(standardQuestions);
 
-    // 2. Special Config Max
+    // 2. Special Config Max. Only read while the special form is on: with it off, every review counts
+    // against the standard form, so there are no special questions.
     const specialConfig = topic.presentationConfig?.specialEvaluationConfig || topic.specialEvaluationConfig;
-    const specialQuestions = specialConfig?.enabled ? specialConfig.surveyQuestions : studentQuestions;
+    const specialQuestions = specialConfig?.enabled ? specialConfig.surveyQuestions : [];
     const specialMax = calculateMaxScore(specialQuestions);
 
     // 3. Normalize Reviews to 0-10 Scale
