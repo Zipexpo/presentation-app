@@ -7,6 +7,7 @@ import PeerReview from '@/models/PeerReview';
 import ExcelJS from 'exceljs';
 import mongoose from 'mongoose';
 import '@/models/User';
+import { liveReviewForm } from '@/lib/liveReviewForm';
 
 export const dynamic = 'force-dynamic';
 
@@ -124,6 +125,13 @@ export async function GET(request, { params }) {
         const surveyWeight = topic.presentationConfig.surveyWeight || 1;
         const specialWeight = topic.presentationConfig.specialEvaluationConfig?.weight || 1;
 
+        // The sheet a review goes on. With the special evaluation on, the 'Teacher Reviews' sheet
+        // holds the reviews given with its form (src/lib/liveReviewForm.js), whoever gave them, and
+        // 'Student Reviews' everyone else's. With it off, teachers' reviews go there, read with
+        // the main form like everyone else's.
+        const specialOn = !!topic.presentationConfig.specialEvaluationConfig?.enabled;
+        const onTeacherSheet = (r) => (specialOn ? liveReviewForm(r, true) === 'special' : r.userType === 'teacher');
+
         const workbook = new ExcelJS.Workbook();
         workbook.creator = 'Presentation App';
 
@@ -153,8 +161,8 @@ export async function GET(request, { params }) {
             sheet.getRow(1).font = { bold: true };
 
             const filteredReviews = reviews.filter(r => {
-                if (typeFilter === 'student') return r.userType === 'student' || r.userType === 'guest';
-                if (typeFilter === 'teacher') return r.userType === 'teacher';
+                if (typeFilter === 'student') return !onTeacherSheet(r);
+                if (typeFilter === 'teacher') return onTeacherSheet(r);
                 return false;
             });
 
