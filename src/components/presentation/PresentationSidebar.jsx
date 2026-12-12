@@ -6,6 +6,7 @@ import { Play, Pause, SkipForward, FastForward, Video, FileText, Code, Folder, L
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { QRCodeCanvas } from 'qrcode.react';
 import { isEmbeddable } from '@/lib/utils';
+import { liveReviewForm } from '@/lib/liveReviewForm';
 import { Allotment } from "allotment";
 import ResourceLinkItem from './ResourceLinkItem';
 import ScoreBeeswarmViz from './ScoreBeeswarmViz';
@@ -101,12 +102,8 @@ const PresentationSidebar = memo(function PresentationSidebar({
 
         const totalScore = r.scores.reduce((acc, s) => acc + (typeof s.score === 'number' ? s.score : 0), 0);
 
-        // Heuristic to detect Special Config
-        let maxForReview = standardMax;
-        if (specialConfig?.enabled) {
-            if (r.userType === 'teacher') maxForReview = specialMax;
-            else if (r.reviewerEmail && specialConfig.evaluatorEmails?.includes(r.reviewerEmail)) maxForReview = specialMax;
-        }
+        // Out of the highest total of the form the review was given with (src/lib/liveReviewForm.js).
+        const maxForReview = liveReviewForm(r, specialConfig?.enabled) === 'special' ? specialMax : standardMax;
 
         return {
             ...r,
@@ -403,17 +400,9 @@ const PresentationSidebar = memo(function PresentationSidebar({
                                     const normalReviews = [];
                                     const targetedReviews = [];
 
-                                    const evaluatorEmails = specialConfig?.evaluatorEmails || [];
-                                    const isTargetedEnabled = specialConfig?.enabled;
-
+                                    // Reviews given with the special form, and everyone else's.
                                     projectReviews.forEach(r => {
-                                        let isTargeted = false;
-                                        if (isTargetedEnabled) {
-                                            if (r.userType === 'teacher') isTargeted = true;
-                                            if (r.reviewerEmail && evaluatorEmails.includes(r.reviewerEmail)) isTargeted = true;
-                                        }
-
-                                        if (isTargeted) targetedReviews.push(r);
+                                        if (liveReviewForm(r, specialConfig?.enabled) === 'special') targetedReviews.push(r);
                                         else normalReviews.push(r);
                                     });
 

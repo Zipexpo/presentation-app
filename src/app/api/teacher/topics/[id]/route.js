@@ -9,6 +9,7 @@ import PeerReview from '@/models/PeerReview';
 import { scoreKeyClashes } from '@/lib/rubricScoring';
 import { checkScoringEdit } from '@/lib/rubricGuard';
 import { scoreUsage } from '@/lib/scoreUsage';
+import { liveFormFilter } from '@/lib/liveReviewForm';
 import { publishTopicEvent } from '@/lib/realtimeServer';
 
 async function requireTeacher() {
@@ -154,11 +155,12 @@ export async function PUT(request, { params }) {
   if (body.invitedTeachers) updateData.invitedTeachers = body.invitedTeachers; // Allow updating invites
 
   // Stored scores follow renamed criteria. Which reviews: the ones the form scores, as the score
-  // export reads them. A new name that already has scores is refused above, so no two names merge.
+  // export reads them (src/lib/liveReviewForm.js). A new name that already has scores is refused
+  // above, so no two names merge.
   const renameScores = (from, to, form) => PeerReview.updateMany(
     {
       topicId: id,
-      ...(form === 'special' ? { userType: 'teacher' } : specialWasOn ? { userType: { $ne: 'teacher' } } : {}),
+      ...liveFormFilter(form, specialWasOn),
       'scores.label': from,
     },
     { $set: { 'scores.$[s].label': to } },

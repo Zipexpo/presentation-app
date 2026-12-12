@@ -6,6 +6,7 @@ import PeerReview from '@/models/PeerReview';
 import Topic from '@/models/Topic';
 import { publishTopicEvent } from '@/lib/realtimeServer';
 import { scoreKeys } from '@/lib/rubricScoring';
+import { graderLiveForm } from '@/lib/liveReviewForm';
 
 // Nudges the presentation view to re-fetch reviews. Safe to await: it swallows
 // its own errors so a realtime outage can't fail a review that was just saved.
@@ -33,18 +34,23 @@ export async function POST(request, { params }) {
 
     const config = topic.presentationConfig || {};
 
-    // Scores are stored under the names of the topic's criteria and questions. A page opened
-    // before the teacher renamed or removed one still sends the old name, which the score export
-    // cannot place but would still add to the total: ask the grader to check and send again.
+    // The form this grader scores with, by the live page's rule: the special evaluation's
+    // designated evaluators get its form, whatever their role, everyone else the main one
+    // (src/lib/liveReviewForm.js). Kept with the review: the sidebar and the score export read
+    // the review with it.
+    const form = graderLiveForm(config, session?.user?.email);
+
+    // Scores are stored under the names of the criteria and questions of the grader's form. A page
+    // opened before the teacher renamed or removed one, or changed who the evaluators are, still
+    // sends names its form no longer has, which the score export cannot place but would still add
+    // to the total: ask the grader to check and send again.
     if (scores != null) {
         if (!Array.isArray(scores)) {
             return NextResponse.json({ error: 'Invalid scores' }, { status: 400 });
         }
-        const names = new Set([
-            ...scoreKeys(config.surveyQuestions),
-            ...scoreKeys(config.specialEvaluationConfig?.surveyQuestions),
-            ...(config.gradingRubric || []).map((c) => c.label ?? ''),
-        ]);
+        const names = new Set(form === 'special'
+            ? scoreKeys(config.specialEvaluationConfig?.surveyQuestions)
+            : [...scoreKeys(config.surveyQuestions), ...(config.gradingRubric || []).map((c) => c.label ?? '')]);
         if (scores.some((s) => !names.has(s?.label ?? ''))) {
             return NextResponse.json({
                 error: 'The scoring form has just been changed. Check your scores and send them again.',
@@ -108,6 +114,7 @@ export async function POST(request, { params }) {
                 guestId,    // String for guests
                 reviewerName,
                 userType,
+                form,
                 comment,
                 feedbackType: feedbackType || 'comment',
                 createdAt: new Date(),
@@ -132,6 +139,7 @@ export async function POST(request, { params }) {
                 $set: {
                     reviewerName,
                     userType,
+                    form,
                     scores,
                     updatedAt: new Date(),
                     ...(guestId ? { guestId } : {}) // Ensure guestId is saved
@@ -154,6 +162,7 @@ export async function POST(request, { params }) {
                 projectId,
                 reviewerName,
                 userType,
+                form,
                 scores,
                 createdAt: new Date(),
                 updatedAt: new Date()
