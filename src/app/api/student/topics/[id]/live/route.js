@@ -31,10 +31,21 @@ export async function GET(req, { params }) {
             .lean();
     }
 
+    // A paper scoring sheet (src/app/paper) names its group: ?projectId= returns that group's
+    // name, only when the group is one of this topic's.
+    const projectId = new URL(req.url).searchParams.get('projectId');
+    let project;
+    if (projectId !== null) {
+        project = /^[0-9a-f]{24}$/i.test(projectId)
+            ? await ProjectSubmission.findOne({ _id: projectId, topicId: topic._id }).select('projectName groupNumber groupName').lean()
+            : null;
+    }
+
     return NextResponse.json({
         topicTitle: topic.title,
         config: topic.presentationConfig,
         session: topic.activeSession,
-        currentProject
+        currentProject,
+        ...(project !== undefined ? { project } : {})
     });
 }

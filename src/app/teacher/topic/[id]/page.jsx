@@ -26,7 +26,7 @@ import { Panel } from '@/components/app/Panel'
 import { EmptyState } from '@/components/app/EmptyState'
 import { LoadingState } from '@/components/app/LoadingState'
 import { FileField } from '@/components/app/FileField'
-import { ExternalLink, Video, FileText, ImageIcon, Calendar, Clock, Edit3, LayoutGrid, List, Search, Plus, X, AlertTriangle, Trash2, Share2, Download, Copy, Link2, Upload, FolderOpen, Users, Code2, MessageSquare } from 'lucide-react'
+import { ExternalLink, Video, FileText, ImageIcon, Calendar, Clock, Edit3, LayoutGrid, List, Search, Plus, X, AlertTriangle, Trash2, Share2, Download, Copy, Link2, Upload, FolderOpen, Users, Code2, MessageSquare, Printer } from 'lucide-react'
 import { getGoogleDriveDirectLink, getGoogleDrivePreviewLink } from '@/lib/utils'
 
 // Display labels only: the stored values (url, pdf, …) stay in English because code compares them.
@@ -454,6 +454,9 @@ export default function TopicDetailPage() {
             )}
             <Button variant="outline" onClick={() => window.open(`/api/topic/${id}/export-scores`, '_blank')}>
               <Download /> Xuất điểm
+            </Button>
+            <Button variant="outline" onClick={() => router.push(`/teacher/topic/${id}/paper`)}>
+              <Printer /> In phiếu chấm
             </Button>
             <Button onClick={() => router.push(`/presentation/${id}`)}>
               <Video /> Trình chiếu

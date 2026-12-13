@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   AlertTriangle,
   BarChart3,
@@ -13,6 +14,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  Printer,
   RefreshCw,
   Trash2,
 } from 'lucide-react';
@@ -293,6 +295,7 @@ export function ExhibitionsPanel({ topicId, topic, projects, isOwner: ownerProp,
               onEnabled={(enabled) => setEnabled(ex, enabled)}
               onCopy={(link) => copy(ex, link)}
               onResults={() => setResults(ex)}
+              paperHref={`/teacher/topic/${topicId}/paper?session=${ex.id}`}
               onEdit={() => startEdit(ex)}
               onNewLink={() => setConfirm({ kind: 'link', ex })}
               onDelete={() => setConfirm({ kind: 'delete', ex })}
@@ -323,7 +326,7 @@ export function ExhibitionsPanel({ topicId, topic, projects, isOwner: ownerProp,
                   <AlertTriangle className="h-5 w-5 text-amber-500" /> Tạo liên kết mới?
                 </DialogTitle>
                 <DialogDescription>
-                  Liên kết hiện tại của phiên “{confirm.ex.name}” sẽ không mở được nữa. Ai đang giữ liên kết cũ cần nhận liên kết mới. Điểm đã chấm vẫn giữ nguyên.
+                  Liên kết hiện tại của phiên “{confirm.ex.name}” sẽ không mở được nữa. Ai đang giữ liên kết cũ cần nhận liên kết mới, và phiếu chấm giấy đã in cho phiên này không lưu được nữa (in lại phiếu mới). Điểm đã chấm vẫn giữ nguyên.
                 </DialogDescription>
               </DialogHeader>
               <div className="flex justify-end gap-2">
@@ -396,7 +399,7 @@ function scoringTime(ex) {
   return 'Không giới hạn thời gian chấm';
 }
 
-function ExhibitionRow({ ex, topic, isOwner, now, handedIn, total, link, busy, copied, onEnabled, onCopy, onResults, onEdit, onNewLink, onDelete }) {
+function ExhibitionRow({ ex, topic, isOwner, now, handedIn, total, link, busy, copied, onEnabled, onCopy, onResults, paperHref, onEdit, onNewLink, onDelete }) {
   const material = exhibitionMaterial(ex);
   const label = galleryMaterialInfo(topic, material).label;
   const missing = material.material === 'resource' && !(topic?.resourceRequirements || []).some((r) => r?.label === material.resourceLabel);
@@ -491,6 +494,13 @@ function ExhibitionRow({ ex, topic, isOwner, now, handedIn, total, link, busy, c
         <Button variant="outline" size="sm" onClick={onResults}>
           <BarChart3 /> Kết quả<span className="sr-only"> phiên “{ex.name}”</span>
         </Button>
+        {!ex.legacyGallery && (sizes.survey > 0 || sizes.special > 0) && (
+          <Button variant="outline" size="sm" asChild>
+            <Link href={paperHref}>
+              <Printer /> In phiếu chấm<span className="sr-only"> phiên “{ex.name}”</span>
+            </Link>
+          </Button>
+        )}
         {isOwner && (
           <>
             <Button variant="outline" size="sm" onClick={onEdit} disabled={!!busy}>
