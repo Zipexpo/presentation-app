@@ -5,6 +5,20 @@ import { connectToDB } from '@/lib/db';
 import Topic from '@/models/Topic';
 import ProjectSubmission from '@/models/ProjectSubmission';
 
+// The panel's email list stays with the topic's teachers (src/app/api/teacher/topics/[id]). A page
+// here only needs to know whether its own user is on the panel, to hand them the panel's form, so
+// each caller gets back just their own entry, if any: students and guests no longer receive the
+// panel's emails.
+function configForCaller(config, email) {
+    const special = config?.specialEvaluationConfig;
+    if (!special) return config;
+    const own = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const mine = own
+        ? (special.evaluatorEmails || []).filter((e) => typeof e === 'string' && e.trim().toLowerCase() === own)
+        : [];
+    return { ...config, specialEvaluationConfig: { ...special, evaluatorEmails: mine } };
+}
+
 export async function GET(req, { params }) {
     await connectToDB();
     const { id } = await params;
@@ -26,8 +40,10 @@ export async function GET(req, { params }) {
     let currentProject = null;
 
     if (topic.activeSession?.currentProjectId) {
+        // Member names only: the page shows just the presenters' names, and anyone may watch when
+        // guests are allowed, so members' emails and student ids stay out.
         currentProject = await ProjectSubmission.findById(topic.activeSession.currentProjectId)
-            .select('projectName groupNumber members videoLink presentationLink sourceCodeLink storageLink resources additionalMaterials')
+            .select('projectName groupNumber members.name videoLink presentationLink sourceCodeLink storageLink resources additionalMaterials')
             .lean();
     }
 
@@ -43,7 +59,7 @@ export async function GET(req, { params }) {
 
     return NextResponse.json({
         topicTitle: topic.title,
-        config: topic.presentationConfig,
+        config: configForCaller(topic.presentationConfig, session?.user?.email),
         session: topic.activeSession,
         currentProject,
         ...(project !== undefined ? { project } : {})
