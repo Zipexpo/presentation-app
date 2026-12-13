@@ -13,8 +13,11 @@ export async function GET(request, { params }) {
         const { id } = await params;
         await connectToDB();
 
-        // Include submissionConfig
-        const topic = await Topic.findById(id).lean();
+        // Only what the submit page shows and its form needs. This route asks for no sign-in, and it
+        // used to send the whole topic: the panel's and invited teachers' emails with it.
+        const topic = await Topic.findById(id)
+            .select('title description submissionDeadline submissionConfig resourceRequirements')
+            .lean();
 
         if (!topic) {
             return NextResponse.json({ error: 'Không tìm thấy chủ đề.' }, { status: 404 });

@@ -1,8 +1,10 @@
+import mongoose from 'mongoose';
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '../../../../auth/[...nextauth]/route';
 import { connectToDB } from '@/lib/db';
 import PeerReview from '@/models/PeerReview';
+import ProjectSubmission from '@/models/ProjectSubmission';
 import Topic from '@/models/Topic';
 import { publishTopicEvent } from '@/lib/realtimeServer';
 import { scoreKeys } from '@/lib/rubricScoring';
@@ -75,6 +77,14 @@ export async function POST(request, { params }) {
         if (config.maxCommentsPerProject > 0 && !guestId && !reviewerId) {
             return NextResponse.json({ error: 'Guest ID required for comment rate limiting' }, { status: 400 });
         }
+    }
+
+    // The group must be one of this topic's. Any id used to be taken, which filed scores and
+    // comments under this topic for a group of another topic. Any group of the topic will do, not
+    // only the one presenting now.
+    if (typeof projectId !== 'string' || !mongoose.isValidObjectId(projectId) ||
+        !(await ProjectSubmission.exists({ _id: projectId, topicId: topic._id }))) {
+        return NextResponse.json({ error: 'Không tìm thấy nhóm này trong chủ đề. Tải lại trang rồi thử lại.' }, { status: 404 });
     }
 
     let result = null;
