@@ -494,7 +494,7 @@ function ExhibitionRow({ ex, topic, isOwner, now, handedIn, total, link, busy, c
         <Button variant="outline" size="sm" onClick={onResults}>
           <BarChart3 /> Kết quả<span className="sr-only"> phiên “{ex.name}”</span>
         </Button>
-        {!ex.legacyGallery && (sizes.survey > 0 || sizes.special > 0) && (
+        {(sizes.survey > 0 || sizes.special > 0) && (
           <Button variant="outline" size="sm" asChild>
             <Link href={paperHref}>
               <Printer /> In phiếu chấm<span className="sr-only"> phiên “{ex.name}”</span>

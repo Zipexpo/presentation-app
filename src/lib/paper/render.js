@@ -81,7 +81,7 @@ function blockSvg(block) {
     case 'pick':
       return [
         labelLines(block.labelLines, block.y),
-        ...(block.levelLabels || []).map((l) => text(l.x, l.y, l.text, { size: FONT.level, fill: GREY, anchor: 'middle' })),
+        ...(block.levelLabels || []).map((l) => text(l.x, l.y, l.text, { size: l.size || FONT.level, fill: GREY, anchor: 'middle' })),
         ...block.bubbles.map((b) => bubble(b)),
       ].join('');
     default:
