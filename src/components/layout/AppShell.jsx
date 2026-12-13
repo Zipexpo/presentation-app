@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Navbar } from '@/components/layout/Navbar';
 import { RoleSwitch } from '@/components/layout/RoleSwitch';
-import { NAV, ROLE_TITLES, areaFor, isActive } from '@/components/layout/navigation';
+import { NAV, OWN_AREA_PAGES, ROLE_TITLES, areaFor, isActive } from '@/components/layout/navigation';
 import { dashboardPath } from '@/lib/roles';
 import { withReturn } from '@/lib/returnTo';
 import { isLegacyUiPath } from '@/lib/uiScope';
@@ -41,9 +41,9 @@ export function AppShell({ children }) {
 
   const area = areaFor(pathname, session?.user?.role);
   const items = area ? NAV[area] : null;
-  // /profile belongs to the user's role area, which is unknown until the session loads: keep the
-  // sidebar layout from the first paint instead of jumping into it.
-  const areaPending = !items && status === 'loading' && pathname === '/profile';
+  // /profile and /paper belong to the user's role area, which is unknown until the session loads:
+  // keep the sidebar layout from the first paint instead of jumping into it.
+  const areaPending = !items && status === 'loading' && OWN_AREA_PAGES.includes(pathname);
 
   return (
     <div className="min-h-screen">
