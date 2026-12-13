@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import EvaluationEditor from '@/components/teacher/EvaluationEditor';
+import EmailPeople from '@/components/teacher/EmailPeople';
 import { DEFAULT_GALLERY_MATERIAL, galleryItems, galleryOptions, materialKey } from '@/lib/gallery';
 import {
   EXHIBITION_NAME_MAX,
@@ -52,9 +53,6 @@ const readWeight = (text) => {
   const w = Number(t);
   return Number.isFinite(w) && w >= 0 && w <= 1000 ? w : null;
 };
-
-// Entries of the evaluators' list that cannot be an email address.
-const oddEmails = (text) => cleanEmails(text).filter((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
 
 /** The editable copy of a session's grading. A deep copy: the form editors change nested objects in place. */
 function draftOf(grading) {
@@ -150,7 +148,6 @@ export function ExhibitionEditor({ topicId, topic, projects, saved, sessions, on
       windowState({ startAt: start, endAt: end }, Date.now())
     ];
   const evaluators = cleanEmails(draft.emails);
-  const odd = oddEmails(draft.emails);
 
   const show = (messages) => {
     setErrors(messages);
@@ -430,7 +427,7 @@ export function ExhibitionEditor({ topicId, topic, projects, saved, sessions, on
                   onChange={(e) => patch({ emails: e.target.value })}
                 />
                 <p className="text-xs text-slate-500">{evaluators.length} người chấm.</p>
-                {odd.length > 0 && <p className="text-xs text-amber-700">Không giống địa chỉ email: {odd.join(', ')}</p>}
+                <EmailPeople emails={draft.emails} />
               </div>
 
               <div className="space-y-1.5">

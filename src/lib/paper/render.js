@@ -1,4 +1,4 @@
-import { CONTENT, FIDUCIALS, FIDUCIAL_SIZE, FONT, PAGE, QR_BOX, fitText } from '@/lib/paper/sheet';
+import { CONTENT, FIDUCIALS, FIDUCIAL_SIZE, FONT, PAGE, QR_BOX, fitText, textWidth } from '@/lib/paper/sheet';
 
 // Draws one page of a paper scoring sheet (src/lib/paper/sheet.js) as an SVG document in
 // millimetres, for printing on A4. Only plain strings come out, so the same drawing serves the
@@ -89,9 +89,29 @@ function blockSvg(block) {
   }
 }
 
+const GRADER_SIZE = 3.3;
+
+/**
+ * The "Người chấm" line of a named sheet: the account's name, and its faculty when that fits, before
+ * the email. The email always stays whole, since only that account may save the sheet; a long name
+ * is cut instead.
+ */
+function graderLine(header, width) {
+  const email = String(header.grader).trim();
+  const name = String(header.graderName ?? '').replace(/\s+/g, ' ').trim();
+  if (!name) return fitText(`Người chấm: ${email}`, GRADER_SIZE, width);
+  const faculty = String(header.graderFaculty ?? '').replace(/\s+/g, ' ').trim();
+  const tail = ` · ${email}`;
+  const room = width - textWidth(tail, GRADER_SIZE);
+  const withFaculty = faculty ? `Người chấm: ${name} (${faculty})` : '';
+  const lead = withFaculty && textWidth(withFaculty, GRADER_SIZE) <= room ? withFaculty : fitText(`Người chấm: ${name}`, GRADER_SIZE, room);
+  return lead + tail;
+}
+
 /**
  * One page as an SVG document, 210 × 297 mm.
- * `header`: { title, topic, session, group, grader (an email, or empty for a line to write on), footer }.
+ * `header`: { title, topic, session, group, grader (an email, or empty for a line to write on),
+ * graderName and graderFaculty (from the grader's account, optional), footer }.
  * `qr`: the QR code's modules, { size, data } with data[row * size + col] truthy for a dark module.
  */
 export function renderPageSvg(layout, pageIndex, header, qr) {
@@ -109,8 +129,8 @@ export function renderPageSvg(layout, pageIndex, header, qr) {
     text(21, 26.4, fitText(header.session || '', 3, headWidth), { size: 3, fill: GREY }),
     text(21, 34, fitText(header.group || '', 4.2, headWidth, true), { size: 4.2, bold: true }),
     header.grader
-      ? text(21, 40.8, fitText(`Người chấm: ${header.grader}`, 3.3, headWidth), { size: 3.3 })
-      : `${text(21, 40.8, 'Người chấm:', { size: 3.3 })}<line x1="42" y1="41.4" x2="${QR_BOX.x - 6}" y2="41.4" stroke="#999" stroke-width="0.25" stroke-dasharray="0.6 0.9"/>`,
+      ? text(21, 40.8, graderLine(header, headWidth), { size: GRADER_SIZE })
+      : `${text(21, 40.8, 'Người chấm:', { size: GRADER_SIZE })}<line x1="42" y1="41.4" x2="${QR_BOX.x - 6}" y2="41.4" stroke="#999" stroke-width="0.25" stroke-dasharray="0.6 0.9"/>`,
     text(21, 46.8, 'Tô kín một ô cho mỗi mục. Khi chụp, để thấy cả trang và đủ 4 ô vuông đen ở góc.', { size: 2.55, fill: GREY }),
     text(QR_BOX.x + QR_BOX.size / 2, QR_BOX.y + QR_BOX.size + 3.4, `Trang ${pageIndex + 1}/${pages}`, { size: 2.6, bold: true, fill: GREY, anchor: 'middle' }),
     `<line x1="${CONTENT.left}" y1="53.6" x2="${CONTENT.right}" y2="53.6" stroke="#222" stroke-width="0.3"/>`,

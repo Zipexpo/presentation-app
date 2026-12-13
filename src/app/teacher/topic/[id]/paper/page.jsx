@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams } from 'next/navigation'
 import QRCode from 'qrcode'
-import { Camera, FileText, Printer, Users } from 'lucide-react'
+import { Camera, FileText, Loader2, Printer, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -13,7 +13,9 @@ import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 import { LoadingState } from '@/components/app/LoadingState'
 import { EmptyState } from '@/components/app/EmptyState'
+import { EmailPeopleList, useEmailPeople } from '@/components/teacher/EmailPeople'
 import { cleanEmails, windowState } from '@/lib/exhibitions'
+import { looksLikeEmail } from '@/lib/people'
 import { GRAINS, encodePayload, graderHash, scanPath } from '@/lib/paper/sheet'
 import { renderPageSvg } from '@/lib/paper/render'
 import { groupLine, paperForms, sheetLayout } from '@/lib/paper/forms'
@@ -49,6 +51,25 @@ const PRINT_CSS = `
   .paper-print-page > svg { display: block; width: 210mm; height: 297mm; }
 }
 `
+
+/** A designated grader: the account's name above the email once known, or why there is none. */
+function GraderName({ email, person }) {
+  if (person?.found && person.name && person.role !== 'student') {
+    return (
+      <>
+        <span className="block truncate font-medium text-slate-900" title={person.name}>{person.name}</span>
+        <span className="block truncate text-xs text-slate-500" title={email}>{email}</span>
+      </>
+    )
+  }
+  const note = person?.found ? 'tài khoản sinh viên' : person && !person.error ? 'chưa có tài khoản trong app' : ''
+  return (
+    <>
+      <span className="block truncate" title={email}>{email}</span>
+      {note && <span className="block truncate text-xs text-amber-700">{note}</span>}
+    </>
+  )
+}
 
 function Check({ checked, onChange, children }) {
   return (
@@ -117,8 +138,14 @@ export default function PaperSheetsPage() {
   const mainForm = session?.forms.find((f) => f.form !== 'special') || null
   const specialForm = session?.forms.find((f) => f.form === 'special') || null
   const evaluators = useMemo(() => specialForm?.evaluators || [], [specialForm])
-  const named = useMemo(() => cleanEmails(namedText), [namedText])
-  const namedEvaluators = named.filter((e) => evaluators.includes(e))
+  // One entry per line (or comma), so a name typed by mistake is flagged as one line.
+  const named = useMemo(() => cleanEmails(namedText.split(/[\n,;]+/)), [namedText])
+  // Only lines that are addresses get a named sheet: the sheet is bound to the account of that address.
+  const namedGraders = useMemo(() => named.filter(looksLikeEmail), [named])
+  const namedEvaluators = namedGraders.filter((e) => evaluators.includes(e))
+  // Whose account each printed address is, so the sheet carries the name too.
+  const graderEmails = useMemo(() => [...evaluators, ...namedGraders], [evaluators, namedGraders])
+  const { people, pending: lookingUp } = useEmailPeople(graderEmails)
   const groups = useMemo(() => (data?.projects || []).filter((p) => !groupsOff.has(String(p._id))), [data, groupsOff])
 
   // Every page to print: each grader's stack in group order, each sheet's pages together.
@@ -128,7 +155,7 @@ export default function PaperSheetsPage() {
     const stacks = []
     if (specialForm) for (const email of evaluators) if (!evaluatorsOff.has(email)) stacks.push({ f: specialForm, grader: email })
     if (mainForm) {
-      for (const email of named) if (!evaluators.includes(email)) stacks.push({ f: mainForm, grader: email })
+      for (const email of namedGraders) if (!evaluators.includes(email)) stacks.push({ f: mainForm, grader: email })
       for (let i = 0; i < copies; i++) stacks.push({ f: mainForm, grader: '' })
     }
     const layouts = new Map()
@@ -141,6 +168,7 @@ export default function PaperSheetsPage() {
     let sheets = 0
     stacks.forEach((stack, si) => {
       const layout = layoutOf(stack.f)
+      const who = stack.grader && people[stack.grader]?.found ? people[stack.grader] : null
       for (const project of groups) {
         sheets++
         for (let p = 0; p < layout.pages.length; p++) {
@@ -162,6 +190,8 @@ export default function PaperSheetsPage() {
             session: session.name,
             group: groupLine(project),
             grader: stack.grader,
+            graderName: who?.name || '',
+            graderFaculty: who?.faculty || '',
             footer: `Chụp phiếu để lưu điểm: ${host}${scanPath} (đăng nhập bằng tài khoản người chấm)`,
           }, qrModules(payload))
           const key = `${si}-${project._id}-${p}`
@@ -174,7 +204,7 @@ export default function PaperSheetsPage() {
       }
     })
     return { sheets, pages, previews }
-  }, [session, mounted, specialForm, mainForm, evaluators, evaluatorsOff, named, copies, grain, groups, id, data])
+  }, [session, mounted, specialForm, mainForm, evaluators, evaluatorsOff, namedGraders, people, copies, grain, groups, id, data])
 
   if (error) {
     return (
@@ -201,8 +231,16 @@ export default function PaperSheetsPage() {
         description={`${data.topic.title}: phiếu A4 để chấm bằng tay. Người chấm chụp lại phiếu trong app để lưu điểm như khi chấm trên màn hình.`}
         back={{ href: `/teacher/topic/${id}`, label: 'Chủ đề' }}
         actions={
-          <Button onClick={() => window.print()} disabled={!plan.pages.length}>
-            <Printer /> In {plan.pages.length ? `${plan.pages.length} trang` : 'phiếu'}
+          <Button onClick={() => window.print()} disabled={!plan.pages.length || lookingUp}>
+            {lookingUp ? (
+              <>
+                <Loader2 className="animate-spin" /> Đang tìm tên người chấm…
+              </>
+            ) : (
+              <>
+                <Printer /> In {plan.pages.length ? `${plan.pages.length} trang` : 'phiếu'}
+              </>
+            )}
           </Button>
         }
       />
@@ -244,10 +282,10 @@ export default function PaperSheetsPage() {
                   <div>
                     <p className="text-sm font-semibold text-slate-900">Bảng đánh giá riêng · in sẵn tên</p>
                     {evaluators.length ? (
-                      <div className="mt-1.5 grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+                      <div className="mt-1.5 grid grid-cols-1 gap-0.5">
                         {evaluators.map((email) => (
                           <Check key={email} checked={!evaluatorsOff.has(email)} onChange={(on) => toggle(evaluatorsOff, setEvaluatorsOff, email, on)}>
-                            {email}
+                            <GraderName email={email} person={people[email]} />
                           </Check>
                         ))}
                       </div>
@@ -274,6 +312,7 @@ export default function PaperSheetsPage() {
                     <div className="space-y-1.5">
                       <Label htmlFor="paper-named" className="text-sm font-normal text-slate-700">In sẵn tên (email), mỗi dòng một người, không bắt buộc</Label>
                       <Textarea id="paper-named" rows={3} value={namedText} onChange={(e) => setNamedText(e.target.value)} placeholder="giangvien@truong.edu.vn" />
+                      <EmailPeopleList emails={named} people={people} notEmail="không giống địa chỉ email nên không in phiếu cho dòng này." />
                       {namedEvaluators.length > 0 && (
                         <p className="text-xs text-amber-700">
                           {namedEvaluators.join(', ')} là người chấm được chỉ định nên chấm bằng bảng đánh giá riêng; không in {mainForm.title.toLowerCase()} cho họ.

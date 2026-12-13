@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import FeedbackModal from '@/components/ui/FeedbackModal'
 import PresetManager from '@/components/teacher/PresetManager'
 import EvaluationEditor from '@/components/teacher/EvaluationEditor'
+import EmailPeople from '@/components/teacher/EmailPeople'
 import { ExhibitionsPanel } from '@/components/teacher/ExhibitionsPanel'
 import { showLabel } from '@/lib/submissionLabels'
 import { scoreKeyClashes } from '@/lib/rubricScoring'
@@ -741,6 +742,7 @@ export default function TopicDetailPage() {
                               setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, specialEvaluationConfig: { ...(p.presentationConfig?.specialEvaluationConfig || {}), evaluatorEmails: emails } } }))
                             }}
                           />
+                          <EmailPeople emails={editForm.presentationConfig?.specialEvaluationConfig?.evaluatorEmails} className="pt-1" />
                         </div>
 
                         <div className="space-y-1.5">
