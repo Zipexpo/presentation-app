@@ -15,8 +15,10 @@
 // Criteria and questions are told apart by their database id, which the editor keeps, so a rename
 // is not mistaken for one criterion removed and another added.
 //
-// Which reviews a form scores follows the score export: teachers' reviews use the judges' form
-// while that is switched on; everyone else's, and teachers' when it is off, use the main form.
+// Which reviews a form scores follows the score export (src/lib/liveReviewForm.js): while the
+// judges' form is switched on, each review counts with the form it was given with, and older
+// reviews, which do not say, count as teachers' with the judges' form and everyone else's with the
+// main one. While it is off, every review counts with the main form.
 
 import { roundScore, rubricTable, surveyMaxScore } from './rubricScoring.js';
 
@@ -112,17 +114,39 @@ export function formChanges(before, after, answered = new Set()) {
 
 /**
  * Reviews each form has scored: { survey, special }, each { reviews, labels: Map(name → reviews) }.
- * `usage` is what scoreUsage (src/lib/scoreUsage.js) returns: teachers' reviews and everyone
- * else's, labels as [name, count] pairs.
+ * `usage` is what scoreUsage (src/lib/scoreUsage.js) returns: the reviews kept with each form, and
+ * the older ones by teachers and by everyone else, labels as [name, count] pairs.
  */
 export function formUsage(config, usage) {
-  const side = (s) => ({ reviews: s?.reviews || 0, labels: new Map(s?.labels || []) });
-  const student = side(usage?.student);
-  const teacher = side(usage?.teacher);
-  if (config?.specialEvaluationConfig?.enabled) return { survey: student, special: teacher };
-  const labels = new Map(student.labels);
-  for (const [name, n] of teacher.labels) labels.set(name, (labels.get(name) || 0) + n);
-  return { survey: { reviews: student.reviews + teacher.reviews, labels }, special: side(null) };
+  const sum = (...groups) => {
+    const out = { reviews: 0, labels: new Map() };
+    for (const group of groups) {
+      out.reviews += group?.reviews || 0;
+      for (const [name, n] of group?.labels || []) out.labels.set(name, (out.labels.get(name) || 0) + n);
+    }
+    return out;
+  };
+  if (config?.specialEvaluationConfig?.enabled) {
+    return { survey: sum(usage?.survey, usage?.student), special: sum(usage?.special, usage?.teacher) };
+  }
+  return { survey: sum(usage?.survey, usage?.student, usage?.teacher, usage?.special), special: sum() };
+}
+
+/**
+ * How many reviews switching the judges' form on or off would read with another form than the one
+ * they were given with: older teachers' reviews, which do not say and are read with the judges'
+ * form only while it is on, and, while it is on, the reviews kept with it.
+ */
+export function specialSwitchReviews(config, usage) {
+  const on = !!config?.specialEvaluationConfig?.enabled;
+  return (usage?.teacher?.reviews || 0) + (on ? usage?.special?.reviews || 0 : 0);
+}
+
+/** Why the judges' form cannot be switched: `on` whether it is on now, `count` from specialSwitchReviews. */
+export function specialSwitchMessage(on, count) {
+  return on
+    ? `Đã có ${count} lượt chấm theo Bảng đánh giá riêng nên không tắt đánh giá riêng được nữa: các điểm đó sẽ bị tính theo bảng khác.`
+    : `Đã có ${count} lượt chấm cũ của giảng viên nên không bật đánh giá riêng được nữa: điểm của họ sẽ bị tính theo bảng khác.`;
 }
 
 /** How a form is called in messages, as the topic's settings tabs call it. */
@@ -169,12 +193,10 @@ export function checkScoringEdit(before, after, usage) {
   const refused = [];
   const renames = [];
   const forms = formUsage(before, usage);
-  const teacherReviews = usage?.teacher?.reviews || 0;
   const specialBefore = !!before?.specialEvaluationConfig?.enabled;
-  // Teachers' reviews are read with the judges' form only while it is on: switching it would
-  // read every one of them with another form.
-  if (teacherReviews > 0 && specialBefore !== !!after?.specialEvaluationConfig?.enabled) {
-    refused.push(`Đã có ${teacherReviews} lượt chấm của giảng viên nên không ${specialBefore ? 'tắt' : 'bật'} đánh giá riêng được nữa: điểm của họ sẽ bị tính theo bảng khác.`);
+  const switching = specialSwitchReviews(before, usage);
+  if (switching > 0 && specialBefore !== !!after?.specialEvaluationConfig?.enabled) {
+    refused.push(specialSwitchMessage(specialBefore, switching));
   }
   for (const form of ['survey', 'special']) {
     const result = checkForm(formTitle(before, form), scoringForm(before, form), scoringForm(after, form), forms[form]);

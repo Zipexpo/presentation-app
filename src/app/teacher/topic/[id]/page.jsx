@@ -20,7 +20,7 @@ import EvaluationEditor from '@/components/teacher/EvaluationEditor'
 import { ExhibitionsPanel } from '@/components/teacher/ExhibitionsPanel'
 import { showLabel } from '@/lib/submissionLabels'
 import { scoreKeyClashes } from '@/lib/rubricScoring'
-import { checkScoringEdit, formTitle, formUsage, scoringForm } from '@/lib/rubricGuard'
+import { checkScoringEdit, formTitle, formUsage, scoringForm, specialSwitchMessage, specialSwitchReviews } from '@/lib/rubricGuard'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 import { EmptyState } from '@/components/app/EmptyState'
@@ -164,7 +164,8 @@ export default function TopicDetailPage() {
     survey: scoringForm(topic.presentationConfig, 'survey'),
     special: scoringForm(topic.presentationConfig, 'special'),
   } : null), [topic]);
-  const judgeReviews = usage?.teacher?.reviews || 0;
+  // Reviews that switching the special evaluation would read with another form: it stays as saved.
+  const lockingReviews = usage && topic ? specialSwitchReviews(topic.presentationConfig, usage) : 0;
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -702,22 +703,22 @@ export default function TopicDetailPage() {
                         <h3 className="font-semibold text-slate-900">Đánh giá riêng (tài khoản chỉ định)</h3>
                         <p className="text-sm text-slate-500">Bật một bảng khảo sát riêng cho những người chấm được chỉ định (giám khảo, giảng viên).</p>
                       </div>
-                      <label className={`relative inline-flex shrink-0 items-center ${judgeReviews ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
+                      <label className={`relative inline-flex shrink-0 items-center ${lockingReviews ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
                         <input
                           type="checkbox"
                           className="peer sr-only"
                           checked={editForm.presentationConfig?.specialEvaluationConfig?.enabled || false}
-                          disabled={judgeReviews > 0}
-                          aria-describedby={judgeReviews ? 'special-locked' : undefined}
+                          disabled={lockingReviews > 0}
+                          aria-describedby={lockingReviews ? 'special-locked' : undefined}
                           onChange={(e) => setEditForm(p => ({ ...p, presentationConfig: { ...p.presentationConfig, specialEvaluationConfig: { ...(p.presentationConfig?.specialEvaluationConfig || {}), enabled: e.target.checked } } }))}
                         />
                         <span className="sr-only">Bật đánh giá riêng</span>
                         <div className="peer h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-slate-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-blue-600 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 peer-focus-visible:ring-offset-2"></div>
                       </label>
                     </div>
-                    {judgeReviews > 0 && (
+                    {lockingReviews > 0 && (
                       <p id="special-locked" className="text-xs text-amber-800">
-                        Đã có {judgeReviews} lượt chấm của giảng viên nên không bật hay tắt đánh giá riêng được nữa: điểm của họ sẽ bị tính theo bảng khác.
+                        {specialSwitchMessage(!!topic?.presentationConfig?.specialEvaluationConfig?.enabled, lockingReviews)}
                       </p>
                     )}
 
