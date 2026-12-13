@@ -42,6 +42,7 @@ export const FONT = {
   label: 3.2, // a criterion or question
   labelLine: 4.1,
   level: 2.3, // a level's name above its bubbles
+  levelMin: 1.8, // as small as a level's name gets before it is cut
   levelLine: 3.2,
   option: 2.8, // a choice's text beside its bubble
   value: 1.7, // the score printed inside a bubble
@@ -129,6 +130,45 @@ export function wrapText(text, size, width, { bold = false, maxLines = 2 } = {})
     lines[maxLines - 1] = fitText(`${lines[maxLines - 1] ?? ''} ${words.slice(used).join(' ')}`, size, width, bold);
   }
   return lines.map((l) => (textWidth(l, size, bold) <= width ? l : fitText(l, size, width, bold)));
+}
+
+/**
+ * A level's name in `room` mm: in smaller type before it is cut, so a level with a single bubble
+ * still reads "Chưa đạt" rather than "Chưa…". Returns { text, size? }, size only when smaller.
+ */
+function levelName(label, room) {
+  const s = String(label ?? '').replace(/\s+/g, ' ').trim();
+  const natural = textWidth(s, FONT.level);
+  if (natural <= room) return { text: s };
+  // Rounded down, so the smaller name fits the room it was sized for.
+  const size = Math.max(FONT.levelMin, Math.floor((FONT.level * room * 100) / natural) / 100);
+  return { text: fitText(s, size, room), size };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Numbering. The sheet numbers what is to be answered, 1, 2, 3…, by its place on the form, but a
+// label the teacher already numbered is printed as written: "1. Giới thiệu" stays "1. Giới thiệu",
+// not "1. 1. Giới thiệu".
+
+const OWN_NUMBER = [
+  /^\(\s*(?:\d+|[a-zđ]|[ivx]+)\s*\)/iu, // (1)  (a)  (iv)
+  /^\d+(?:\.\d+)+\.?(?=[\s).:\-–—]|$)/u, // 1.2  1.2.3.
+  /^\d+[a-zđ]?\s*(?:[.)]|[:\-–—](?=\s))/iu, // 1.  2)  3 -  4:  2a.
+  /^\d{1,3}\s+(?=\p{Lu})/u, // "1 Giới thiệu", as pasted from a table's number column
+  /^(?:[a-zđ]|[ivx]+)[.)](?=\s)/iu, // a)  b.  IV.
+  /^(?:câu(?: hỏi)?|tiêu chí|tiêu chuẩn|mục|phần|tc|q)\s*\d+/iu, // Câu 6  Tiêu chí 7  TC8
+];
+
+/** Whether a label already starts with its own number. */
+export function hasOwnNumber(label) {
+  const s = String(label ?? '').normalize('NFC').trim();
+  return OWN_NUMBER.some((re) => re.test(s));
+}
+
+/** An item's label as the sheet and the phone show it, `no` being its place among the items to answer. */
+export function itemLabel(label, no) {
+  const text = label || '(chưa đặt tên)';
+  return hasOwnNumber(text) ? text : `${no}. ${text}`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -305,7 +345,7 @@ export function layoutSheet(items) {
       return { item, index, height: 1.5 + lines.length * 4.3 + 1.2, blocks: [{ type: 'title', y: 0, lines }], sets: [] };
     }
     scoredNo += 1;
-    const label = `${scoredNo}. ${item.label || '(chưa đặt tên)'}`;
+    const label = itemLabel(item.label, scoredNo);
     const labelLines = wrapText(item.note ? `${label} (${item.note})` : label, FONT.label, width, { bold: true, maxLines: 2 });
     const labelH = labelLines.length * FONT.labelLine + 0.8;
     if (item.kind === 'text') {
@@ -388,7 +428,7 @@ export function layoutSheet(items) {
           x += b.pitch;
         }
         const last = x - b.pitch + b.r;
-        if (g.label) levelLabels.push({ x: mm((first + last) / 2), y: mm(top + FONT.levelLine - 0.9), text: fitText(g.label, FONT.level, Math.max(g.options.length * b.pitch + b.gap - 1, 8)) });
+        if (g.label) levelLabels.push({ x: mm((first + last) / 2), y: mm(top + FONT.levelLine - 0.9), ...levelName(g.label, Math.max(g.options.length * b.pitch + b.gap - 1, 8)) });
         x += b.gap;
       }
     });

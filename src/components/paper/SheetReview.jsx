@@ -4,6 +4,7 @@ import { Check, ImageIcon, Loader2, Save, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { formatTotal, groupLine, totalOutOf10 } from '@/lib/paper/forms';
+import { itemLabel } from '@/lib/paper/sheet';
 
 // One paper sheet as it was read, for the grader to check and correct before anything is saved.
 // Every item shows what was read and how sure the reading is; the grader can pick another value,
@@ -135,7 +136,7 @@ export function SheetReview({ sheet, email, itemPage, problems, required, onSet,
           const head = (
             <div className="flex items-start justify-between gap-3">
               <p className="text-sm font-semibold text-slate-900">
-                {scoredNo}. {item.label || '(chưa đặt tên)'}
+                {itemLabel(item.label, scoredNo)}
                 {item.note && <span className="font-normal text-slate-500"> ({item.note})</span>}
               </p>
               {item.kind !== 'text' && <Pill status={status} />}

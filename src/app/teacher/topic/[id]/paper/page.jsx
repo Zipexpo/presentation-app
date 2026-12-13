@@ -86,7 +86,7 @@ export default function PaperSheetsPage() {
   const [error, setError] = useState('')
   const [sessionKey, setSessionKey] = useState('live')
   const [grain, setGrain] = useState('form')
-  const [copies, setCopies] = useState(1)
+  const [copies, setCopies] = useState(null) // null: the session's default, below
   const [namedText, setNamedText] = useState('')
   const [evaluatorsOff, setEvaluatorsOff] = useState(() => new Set())
   const [groupsOff, setGroupsOff] = useState(() => new Set())
@@ -116,12 +116,12 @@ export default function PaperSheetsPage() {
     }
   }, [id])
 
-  // The sessions that score: the live session, and each exhibition session with a form.
+  // The sessions that score: the live session, and each exhibition session with a form, the one
+  // moved from the old Phòng trưng bày too: it scores like any other once it has a form.
   const sessions = useMemo(() => {
     if (!data) return []
     const live = { key: 'live', kind: 'live', name: 'Buổi thuyết trình trực tiếp', forms: paperForms({ kind: 'live', config: data.topic.presentationConfig }) }
     const shows = data.exhibitions
-      .filter((x) => !x.legacyGallery)
       .map((x) => ({
         key: x.id,
         kind: 'exhibition',
@@ -138,6 +138,10 @@ export default function PaperSheetsPage() {
   const mainForm = session?.forms.find((f) => f.form !== 'special') || null
   const specialForm = session?.forms.find((f) => f.form === 'special') || null
   const evaluators = useMemo(() => specialForm?.evaluators || [], [specialForm])
+  // Sheets with no name on them, per group. None unless asked when the session has designated
+  // evaluators: their named sheets are what is printed, and a blank sheet of the other form among
+  // them reads as a sheet that lost its grader.
+  const blankCopies = copies ?? (specialForm && evaluators.length ? 0 : 1)
   // One entry per line (or comma), so a name typed by mistake is flagged as one line.
   const named = useMemo(() => cleanEmails(namedText.split(/[\n,;]+/)), [namedText])
   // Only lines that are addresses get a named sheet: the sheet is bound to the account of that address.
@@ -156,7 +160,7 @@ export default function PaperSheetsPage() {
     if (specialForm) for (const email of evaluators) if (!evaluatorsOff.has(email)) stacks.push({ f: specialForm, grader: email })
     if (mainForm) {
       for (const email of namedGraders) if (!evaluators.includes(email)) stacks.push({ f: mainForm, grader: email })
-      for (let i = 0; i < copies; i++) stacks.push({ f: mainForm, grader: '' })
+      for (let i = 0; i < blankCopies; i++) stacks.push({ f: mainForm, grader: '' })
     }
     const layouts = new Map()
     const layoutOf = (f) => {
@@ -185,7 +189,8 @@ export default function PaperSheetsPage() {
             grader: graderHash(stack.grader),
           })
           const svg = renderPageSvg(layout, p, {
-            title: stack.f.form === 'special' ? 'PHIẾU CHẤM ĐIỂM · BẢNG ĐÁNH GIÁ RIÊNG' : 'PHIẾU CHẤM ĐIỂM',
+            // Which form, on every sheet: the two forms of a session are told apart on paper too.
+            title: `PHIẾU CHẤM ĐIỂM · ${stack.f.title.toUpperCase()}`,
             topic: data.topic.title,
             session: session.name,
             group: groupLine(project),
@@ -198,13 +203,14 @@ export default function PaperSheetsPage() {
           pages.push({ key, svg })
           // The first sheet of each form, every page of it, as a preview.
           if (!previews.some((x) => x.form === stack.f.form && x.index === p) && previews.length < 4) {
-            previews.push({ key, svg, form: stack.f.form, index: p, label: `${stack.f.title} · trang ${p + 1}/${layout.pages.length}` })
+            const whose = stack.grader ? who?.name || stack.grader : 'để trống tên'
+            previews.push({ key, svg, form: stack.f.form, index: p, label: `${stack.f.title} · ${whose} · trang ${p + 1}/${layout.pages.length}` })
           }
         }
       }
     })
     return { sheets, pages, previews }
-  }, [session, mounted, specialForm, mainForm, evaluators, evaluatorsOff, namedGraders, people, copies, grain, groups, id, data])
+  }, [session, mounted, specialForm, mainForm, evaluators, evaluatorsOff, namedGraders, people, blankCopies, grain, groups, id, data])
 
   if (error) {
     return (
@@ -296,7 +302,10 @@ export default function PaperSheetsPage() {
                 )}
                 {mainForm && (
                   <div className="space-y-3">
-                    <p className="text-sm font-semibold text-slate-900">{mainForm.title}</p>
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">{mainForm.title}</p>
+                      {specialForm && <p className="text-xs text-slate-500">Cho người chấm không có trong danh sách chỉ định ở trên.</p>}
+                    </div>
                     <div className="flex items-center gap-3">
                       <Label htmlFor="paper-copies" className="text-sm font-normal text-slate-700">Phiếu để trống tên, mỗi nhóm</Label>
                       <Input
@@ -304,7 +313,7 @@ export default function PaperSheetsPage() {
                         type="number"
                         min={0}
                         max={MAX_COPIES}
-                        value={copies}
+                        value={blankCopies}
                         onChange={(e) => setCopies(Math.max(0, Math.min(MAX_COPIES, Math.floor(Number(e.target.value) || 0))))}
                         className="h-9 w-20"
                       />
