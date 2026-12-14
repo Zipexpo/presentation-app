@@ -40,6 +40,8 @@ export async function GET(_request, { params }) {
         form,
         score10: reviewScore(r, forms[form]).score10,
         updatedAt: r.updatedAt || r.createdAt || null,
+        // Entered from a paper sheet by the topic's teacher (src/lib/paperProxy.js), not by the grader.
+        enteredBy: r.enteredBy ? (r.enteredBy.name || r.enteredBy.email || '') : null,
       });
     }
 

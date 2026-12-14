@@ -9,6 +9,19 @@ import Topic from '@/models/Topic';
 import { publishTopicEvent } from '@/lib/realtimeServer';
 import { scoreKeys } from '@/lib/rubricScoring';
 import { graderLiveForm } from '@/lib/liveReviewForm';
+import { graderHash } from '@/lib/paper/sheet';
+import {
+    NOT_OWNER,
+    NOT_YOUR_SHEET,
+    SHEET_MISMATCH,
+    enteredByOf,
+    isTopicOwner,
+    lowerEmail,
+    ownSheet,
+    proxyTarget,
+    sheetGraderCode,
+    validEmail,
+} from '@/lib/paperProxy';
 
 // Nudges the presentation view to re-fetch reviews. Safe to await: it swallows
 // its own errors so a realtime outage can't fail a review that was just saved.
@@ -22,7 +35,7 @@ export async function POST(request, { params }) {
     // 1. Validate Input
     const { id } = await params; // Topic ID
     const requestJson = await request.json();
-    const { projectId, scores, comment, guestId, reviewerName: bodyReviewerName, feedbackType } = requestJson;
+    const { projectId, scores, comment, guestId, reviewerName: bodyReviewerName, feedbackType, onBehalfOf, sheetGrader } = requestJson;
 
     if (!projectId || (!scores && comment === undefined)) {
         return NextResponse.json({ error: 'Missing Data' }, { status: 400 });
@@ -36,11 +49,30 @@ export async function POST(request, { params }) {
 
     const config = topic.presentationConfig || {};
 
+    // A paper sheet (src/app/paper) says which grader it was printed for. That grader saves it as
+    // their own; the topic's teacher may enter it for them (`onBehalfOf`, src/lib/paperProxy.js);
+    // nobody else may save it.
+    const code = sheetGraderCode(sheetGrader);
+    if (code === null) return NextResponse.json({ error: 'Invalid sheet' }, { status: 400 });
+    let proxy = null; // the grader whose sheet the topic's teacher enters
+    if (onBehalfOf !== undefined && onBehalfOf !== null) {
+        const email = lowerEmail(onBehalfOf);
+        if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        if (!validEmail(email)) return NextResponse.json({ error: 'Email người chấm không hợp lệ.' }, { status: 400 });
+        if (!isTopicOwner(topic, session.user.id)) return NextResponse.json({ error: NOT_OWNER, code: 'not_owner' }, { status: 403 });
+        if (code && graderHash(email) !== code) return NextResponse.json({ error: SHEET_MISMATCH, code: 'grader_mismatch' }, { status: 400 });
+        if (comment !== undefined || !Array.isArray(scores)) return NextResponse.json({ error: 'Missing Data' }, { status: 400 });
+        if (email !== lowerEmail(session.user.email)) proxy = email;
+    }
+    if (!proxy && !ownSheet(code, session?.user?.email)) {
+        return NextResponse.json({ error: NOT_YOUR_SHEET, code: 'not_your_sheet' }, { status: 403 });
+    }
+
     // The form this grader scores with, by the live page's rule: the special evaluation's
     // designated evaluators get its form, whatever their role, everyone else the main one
     // (src/lib/liveReviewForm.js). Kept with the review: the sidebar and the score export read
     // the review with it.
-    const form = graderLiveForm(config, session?.user?.email);
+    const form = graderLiveForm(config, proxy || session?.user?.email);
 
     // Scores are stored under the names of the criteria and questions of the grader's form. A page
     // opened before the teacher renamed or removed one, or changed who the evaluators are, still
@@ -134,7 +166,34 @@ export async function POST(request, { params }) {
     }
 
     // 5. Handle SCORES (Upsert / Update Single Entry)
-    if (scores) {
+    if (scores && proxy) {
+        // The named grader's review, with who entered it: under their account, or under their email
+        // until they first sign in.
+        const target = await proxyTarget(proxy);
+        // A sheet printed with another address of the teacher's own account is their own review.
+        const own = String(target.account?._id ?? '') === String(session.user.id);
+        const now = new Date();
+        const filter = { topicId: id, projectId, ...target.filter };
+        const update = {
+            $set: {
+                reviewerName: target.name,
+                userType: target.userType,
+                form,
+                scores,
+                updatedAt: now,
+                ...(own ? {} : { enteredBy: enteredByOf(session.user, now) }),
+            },
+            $setOnInsert: { createdAt: now },
+            ...(own ? { $unset: { enteredBy: 1 } } : {})
+        };
+        try {
+            result = await PeerReview.findOneAndUpdate(filter, update, { upsert: true, new: true, setDefaultsOnInsert: true });
+        } catch (err) {
+            // Two saves of a waiting review crossed: the other one made it, so update it.
+            if (err?.code !== 11000) throw err;
+            result = await PeerReview.findOneAndUpdate(filter, update, { new: true });
+        }
+    } else if (scores) {
         const query = { topicId: id, projectId };
         if (reviewerId) query.reviewerId = reviewerId;
         else if (guestId) query.guestId = guestId; // Now we can upsert for guests too!
@@ -156,7 +215,9 @@ export async function POST(request, { params }) {
                 },
                 $setOnInsert: {
                     createdAt: new Date()
-                }
+                },
+                // Saved by the grader now: no longer a sheet the topic's teacher entered for them.
+                ...(reviewerId ? { $unset: { enteredBy: 1 } } : {})
             };
 
             // Should usually correspond to ONE score doc per user per project

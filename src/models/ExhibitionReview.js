@@ -1,5 +1,12 @@
 import mongoose from 'mongoose';
 
+const enteredBySchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  name: String,
+  email: String,
+  at: Date,
+}, { _id: false });
+
 /**
  * One grader's scores for one group in one exhibition session (src/models/Exhibition.js). Kept
  * apart from the live session's PeerReview: nothing of the live session reads or writes these.
@@ -26,6 +33,12 @@ const exhibitionReviewSchema = new mongoose.Schema({
     score: Number,
     textValue: String,
   }],
+  // A paper sheet the topic's teacher entered for the grader named on it (src/lib/paperProxy.js):
+  // who entered it. Gone once the grader saves the review themselves.
+  enteredBy: { type: enteredBySchema, default: undefined },
+  // The named grader's email while they have no account: their first sign-in hands the review to
+  // the account they get. Reviews of a signed-in grader never have it.
+  pendingEmail: { type: String },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });
@@ -38,6 +51,10 @@ exhibitionReviewSchema.index(
 exhibitionReviewSchema.index(
   { exhibitionId: 1, projectId: 1, guestId: 1 },
   { unique: true, partialFilterExpression: { guestId: { $exists: true } } }
+);
+exhibitionReviewSchema.index(
+  { pendingEmail: 1, exhibitionId: 1, projectId: 1 },
+  { unique: true, partialFilterExpression: { pendingEmail: { $exists: true } } }
 );
 
 // Prevent Mongoose model compilation error in Next.js hot reload

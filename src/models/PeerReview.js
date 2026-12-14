@@ -1,5 +1,12 @@
 import mongoose from 'mongoose';
 
+const enteredBySchema = new mongoose.Schema({
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    name: String,
+    email: String,
+    at: Date
+}, { _id: false });
+
 const peerReviewSchema = new mongoose.Schema({
     topicId: { type: mongoose.Schema.Types.ObjectId, ref: 'Topic', required: true },
     projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProjectSubmission', required: true },
@@ -19,8 +26,22 @@ const peerReviewSchema = new mongoose.Schema({
     form: { type: String, enum: ['survey', 'special'] },
     feedbackType: { type: String, enum: ['comment', 'question'], default: 'comment' },
     comment: String,
-    createdAt: { type: Date, default: Date.now }
+    // A paper sheet the topic's teacher entered for the grader named on it (src/lib/paperProxy.js):
+    // who entered it. Gone once the grader saves the review themselves.
+    enteredBy: { type: enteredBySchema, default: undefined },
+    // The named grader's email while they have no account: their first sign-in hands the review
+    // to the account they get. Reviews of a signed-in grader never have it.
+    pendingEmail: String,
+    createdAt: { type: Date, default: Date.now },
+    // The review route has always set it; kept since paper sheets need to say when a review was saved.
+    updatedAt: Date
 });
+
+// One review waiting for each grader and group, even when two saves cross.
+peerReviewSchema.index(
+    { pendingEmail: 1, topicId: 1, projectId: 1 },
+    { unique: true, partialFilterExpression: { pendingEmail: { $exists: true } } }
+);
 
 // Prevent Mongoose model compilation error in Next.js hot reload
 if (mongoose.models.PeerReview) {
