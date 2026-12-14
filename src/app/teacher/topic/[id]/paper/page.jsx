@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import QRCode from 'qrcode'
-import { Camera, FileText, Loader2, Printer, Users } from 'lucide-react'
+import { Camera, FileText, Loader2, Printer, ScanLine, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -13,6 +14,7 @@ import { PageHeader } from '@/components/app/PageHeader'
 import { Panel } from '@/components/app/Panel'
 import { LoadingState } from '@/components/app/LoadingState'
 import { EmptyState } from '@/components/app/EmptyState'
+import { ScanPageQr } from '@/components/paper/ScanPageQr'
 import { EmailPeopleList, useEmailPeople } from '@/components/teacher/EmailPeople'
 import { cleanEmails, windowState } from '@/lib/exhibitions'
 import { looksLikeEmail } from '@/lib/people'
@@ -237,17 +239,25 @@ export default function PaperSheetsPage() {
         description={`${data.topic.title}: phiếu A4 để chấm bằng tay. Người chấm chụp lại phiếu trong app để lưu điểm như khi chấm trên màn hình.`}
         back={{ href: `/teacher/topic/${id}`, label: 'Chủ đề' }}
         actions={
-          <Button onClick={() => window.print()} disabled={!plan.pages.length || lookingUp}>
-            {lookingUp ? (
-              <>
-                <Loader2 className="animate-spin" /> Đang tìm tên người chấm…
-              </>
-            ) : (
-              <>
-                <Printer /> In {plan.pages.length ? `${plan.pages.length} trang` : 'phiếu'}
-              </>
-            )}
-          </Button>
+          <>
+            {/* A new tab, so what is set here for printing stays. */}
+            <Button asChild variant="outline">
+              <Link href={scanPath} target="_blank" rel="noopener noreferrer">
+                <ScanLine /> Chụp phiếu chấm
+              </Link>
+            </Button>
+            <Button onClick={() => window.print()} disabled={!plan.pages.length || lookingUp}>
+              {lookingUp ? (
+                <>
+                  <Loader2 className="animate-spin" /> Đang tìm tên người chấm…
+                </>
+              ) : (
+                <>
+                  <Printer /> In {plan.pages.length ? `${plan.pages.length} trang` : 'phiếu'}
+                </>
+              )}
+            </Button>
+          </>
         }
       />
 
@@ -371,6 +381,7 @@ export default function PaperSheetsPage() {
           </div>
 
           <div className="space-y-6">
+            <ScanPageQr />
             <Panel title="Xem trước" icon={Printer} description={plan.pages.length ? `${plan.sheets} phiếu, ${plan.pages.length} trang A4.` : 'Chọn ít nhất một người chấm và một nhóm.'}>
               <div className="space-y-4">
                 {plan.previews.map((p) => (
@@ -385,7 +396,13 @@ export default function PaperSheetsPage() {
               <ol className="list-decimal space-y-1.5 pl-5 text-sm text-slate-600">
                 <li>In trên khổ A4, tỉ lệ 100% (mặc định). In hai mặt được: mỗi trang có mã riêng.</li>
                 <li>Người chấm tô kín một ô cho mỗi mục bằng bút bi hoặc bút chì đậm. Tô nhầm thì gạch chéo hẳn ô đó và sửa lại trên điện thoại khi lưu.</li>
-                <li>Người chấm mở <span className="font-medium text-slate-800">{mounted ? `${window.location.host}${scanPath}` : scanPath}</span> trên điện thoại, đăng nhập và chụp từng trang, thấy đủ 4 ô vuông đen ở góc.</li>
+                <li>
+                  Người chấm mở{' '}
+                  <Link href={scanPath} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-800">
+                    {mounted ? `${window.location.host}${scanPath}` : scanPath}
+                  </Link>{' '}
+                  trên điện thoại (quét mã QR ở trên, hoặc chọn Chụp phiếu chấm trong menu), đăng nhập và chụp từng trang, thấy đủ 4 ô vuông đen ở góc.
+                </li>
                 <li>App đọc điểm, hiện lại để kiểm tra và sửa. Điểm chỉ được lưu khi người chấm bấm xác nhận.</li>
               </ol>
             </Panel>

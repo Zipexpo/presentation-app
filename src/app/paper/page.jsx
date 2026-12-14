@@ -461,8 +461,10 @@ export default function PaperScanPage() {
     );
   }
 
+  // Signed in, the page sits in the role's sidebar layout (src/components/layout/navigation.js),
+  // which pads it; the column starts beside the sidebar, as other pages do.
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5 px-3 pb-16 pt-6 sm:px-4 sm:pt-8">
+    <div className="w-full max-w-3xl space-y-5 pb-4">
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Chụp phiếu chấm</h1>
         <p className="mt-1.5 text-sm text-slate-600">
