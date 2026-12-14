@@ -95,6 +95,8 @@ export async function GET(_request, { params }) {
         { header: 'Tối đa', key: 'max', width: 9 },
         { header: 'Điểm (/10)', key: 'score10', width: 11 },
         { header: 'Cập nhật', key: 'at', width: 20 },
+        // A paper sheet the topic's teacher entered for the grader named on it (src/lib/paperProxy.js).
+        { header: 'Nhập thay bởi', key: 'by', width: 22 },
       ];
       sheet.getRow(1).font = { bold: true };
       sheet.getRow(1).alignment = { vertical: 'middle', wrapText: true };
@@ -121,6 +123,7 @@ export async function GET(_request, { params }) {
           ...values,
           max,
           at: dateText(review.updatedAt || review.createdAt),
+          by: review.enteredBy ? (review.enteredBy.name || review.enteredBy.email || '') : '',
         });
         const r = row.number;
         const total$ = `${col(totalCol)}${r}`;

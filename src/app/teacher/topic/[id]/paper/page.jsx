@@ -282,7 +282,7 @@ export default function PaperSheetsPage() {
               )}
             </Panel>
 
-            <Panel title="Người chấm" icon={Users} description="Mỗi người chấm một phiếu cho mỗi nhóm. Khi chụp phiếu, người chấm đăng nhập bằng tài khoản của mình; điểm lưu dưới tài khoản đó.">
+            <Panel title="Người chấm" icon={Users} description="Mỗi người chấm một phiếu cho mỗi nhóm. Khi chụp phiếu, người chấm đăng nhập bằng tài khoản của mình; điểm lưu dưới tài khoản đó. Giảng viên phụ trách chủ đề cũng chụp được phiếu của mọi người chấm, điểm vẫn lưu dưới tên người có tên trên phiếu.">
               <div className="space-y-5">
                 {specialForm && (
                   <div>

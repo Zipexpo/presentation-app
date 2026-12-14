@@ -245,6 +245,7 @@ export function ExhibitionResults({ topicId, exhibition, isOwner = false, onClos
                                     <span className="block text-slate-500">
                                       {ROLE[g.userType] || 'Sinh viên'} · {g.form === 'special' ? 'Đánh giá riêng' : 'Chấm chung'}
                                       {g.updatedAt ? ` · ${when(g.updatedAt)}` : ''}
+                                      {g.enteredBy ? ` · ${g.enteredBy} nhập thay từ phiếu giấy` : ''}
                                     </span>
                                   </span>
                                   <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-800">{fmt(g.score10)}/10</span>

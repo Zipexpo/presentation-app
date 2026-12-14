@@ -156,6 +156,8 @@ export async function GET(request, { params }) {
             columns.push({ header: 'Max Poss.', key: maxScoreKey, width: 12 });
             columns.push({ header: 'Score (10)', key: normalizedKey, width: 12 });
             columns.push({ header: 'Comment', key: 'comment', width: 35 });
+            // A paper sheet the topic's teacher entered for the grader named on it (src/lib/paperProxy.js).
+            columns.push({ header: 'Nhập thay bởi', key: 'enteredBy', width: 22 });
 
             sheet.columns = columns;
             sheet.getRow(1).font = { bold: true };
@@ -175,7 +177,8 @@ export async function GET(request, { params }) {
                     projectName: proj.projectName,
                     reviewerName: r.reviewerName || 'Anonymous',
                     [maxScoreKey]: maxScore,
-                    comment: r.comment || ''
+                    comment: r.comment || '',
+                    enteredBy: r.enteredBy ? (r.enteredBy.name || r.enteredBy.email || '') : ''
                 };
 
                 let total = 0;

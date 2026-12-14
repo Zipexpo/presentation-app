@@ -70,6 +70,17 @@ export function liveGraderForm(config, email) {
   return liveMain(config);
 }
 
+/**
+ * A live session's form by name, whoever grades with it: what a sheet printed for another grader
+ * is read with when the topic's teacher enters it (src/lib/paperProxy.js). Null when the session
+ * has no such form now.
+ */
+export function liveFormEntry(config, form) {
+  if (form === 'special') return config?.specialEvaluationConfig?.enabled ? liveSpecial(config) : null;
+  const main = liveMain(config);
+  return main.form === form ? main : null;
+}
+
 /** An exhibition's form by name, as the scores route hands it to a grader ({ form, questions }). */
 export const exhibitionGraderForm = (form, questions) => entry(form, 'exhibition', { questions: questions || [] });
 

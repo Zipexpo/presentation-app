@@ -10,6 +10,7 @@ import { STUDENT_DOMAINS } from '@/lib/registration';
 import { TICKET_COOKIE, verifyTicket, activationStatus, pushLog } from '@/lib/activation';
 import { rolesFor, asksForPassword } from '@/lib/roles';
 import { withReturn } from '@/lib/returnTo';
+import { claimPendingReviews } from '@/lib/paperProxy';
 
 /** Emails are matched case-insensitively ("An@x.com" signed up, "an@x.com" typed). */
 function findUserByEmail(email) {
@@ -33,6 +34,24 @@ function sessionFields(u) {
     profileCompleted: profileDone(u),
     sessionVersion: u.sessionVersion || 0,
   };
+}
+
+/**
+ * Signing in hands the account the paper sheets its topic's teacher entered for it before it had
+ * an account (src/lib/paperProxy.js), whichever of its addresses the sheets were printed with.
+ * Never in the way of signing in.
+ */
+async function claimEnteredReviews(user) {
+  const id = String(user?.id ?? '');
+  if (!/^[0-9a-f]{24}$/i.test(id)) return;
+  try {
+    await connectToDB();
+    const row = await User.findById(id).select('name email accounts.email').lean();
+    if (!row) return;
+    await claimPendingReviews(row, [user.email, row.email, ...(row.accounts || []).map((a) => a?.email)]);
+  } catch (err) {
+    console.error('[auth] entered reviews not handed over:', err?.message || err);
+  }
 }
 
 const sameProviderAccount = (account) => ({
@@ -405,6 +424,7 @@ export const authOptions = {
         if (typeof user.profileCompleted !== 'undefined') {
           token.profileCompleted = user.profileCompleted;
         }
+        await claimEnteredReviews(user);
         return token;
       }
 

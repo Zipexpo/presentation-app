@@ -235,7 +235,7 @@ export async function resultsData(topic, exhibition) {
   const [projects, reviews] = await Promise.all([
     ProjectSubmission.find({ topicId: topic._id }).select('projectName groupNumber groupName').lean(),
     ExhibitionReview.find({ exhibitionId: exhibition._id })
-      .select('projectId form reviewerName reviewerEmail userType scores createdAt updatedAt')
+      .select('projectId form reviewerName reviewerEmail userType scores createdAt updatedAt enteredBy')
       .lean(),
   ]);
   reviews.sort((a, b) => new Date(a.updatedAt || 0) - new Date(b.updatedAt || 0));

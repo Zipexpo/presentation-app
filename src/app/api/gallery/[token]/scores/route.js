@@ -5,6 +5,20 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { connectToDB } from '@/lib/db';
 import ProjectSubmission from '@/models/ProjectSubmission';
 import ExhibitionReview from '@/models/ExhibitionReview';
+import Topic from '@/models/Topic';
+import { graderHash } from '@/lib/paper/sheet';
+import {
+  NOT_OWNER,
+  NOT_YOUR_SHEET,
+  SHEET_MISMATCH,
+  enteredByOf,
+  isTopicOwner,
+  lowerEmail,
+  ownSheet,
+  proxyTarget,
+  sheetGraderCode,
+  validEmail,
+} from '@/lib/paperProxy';
 import {
   FORM_TITLES,
   GUEST_NAME_MAX,
@@ -29,6 +43,11 @@ import { exhibitionByToken } from '@/lib/exhibitionServer';
 //      page reloads the form), every answer that carries points must be there (400 incomplete),
 //      and no score may go beyond what the item allows.
 // The form is decided here, never by the page: designated evaluators get the special form.
+//
+// Paper sheets (src/app/paper, src/lib/paperProxy.js) also send { paper: true, sheetGrader }: a
+// sheet printed for a grader is saved by that grader, or entered for them by the topic's teacher
+// with { onBehalfOf: email }. The teacher may enter paper sheets outside the scoring time too; GET
+// says `owner: true` to them.
 
 export const dynamic = 'force-dynamic';
 
@@ -78,13 +97,15 @@ export async function GET(request, { params }) {
     if (legacy) return reply(base);
 
     const who = await grader(new URL(request.url).searchParams.get('guestId'));
+    const owner = who.signedIn ? Boolean(await Topic.exists({ _id: found.topicId, teacherId: who.reviewerId })) : false;
     const form = graderForm(exhibition.grading, who);
     if (!form) {
-      return reply({ ...base, reason: hasQuestions(formQuestions(exhibition.grading, 'survey')) ? 'signin' : 'none' });
+      return reply({ ...base, owner, reason: hasQuestions(formQuestions(exhibition.grading, 'survey')) ? 'signin' : 'none' });
     }
     const questions = formQuestions(exhibition.grading, form);
     const answer = {
       ...base,
+      owner,
       form,
       reason: hasQuestions(questions) ? null : 'empty',
       title: FORM_TITLES[form],
@@ -126,12 +147,43 @@ export async function POST(request, { params }) {
     const { exhibition, legacy } = found;
     if (legacy) return fail(403, 'Phiên này không có chấm điểm.', { code: 'no_form' });
 
-    const state = windowState(exhibition);
-    if (state !== 'open') return fail(403, CLOSED[state], { code: 'closed', state });
-
     const who = await grader(body.guestId);
-    const form = graderForm(exhibition.grading, who);
-    if (!form) return fail(401, 'Hãy đăng nhập để chấm điểm.', { code: 'signin' });
+    let owner = null;
+    const isOwner = async () => {
+      if (owner === null) {
+        const topic = who.signedIn ? await Topic.findById(found.topicId).select('teacherId').lean() : null;
+        owner = isTopicOwner(topic, who.reviewerId);
+      }
+      return owner;
+    };
+
+    // A paper sheet printed for a grader: theirs to save, or the topic's teacher's to enter for them.
+    const code = sheetGraderCode(body.sheetGrader);
+    if (code === null) return fail(400, 'Dữ liệu không đúng định dạng.');
+    let proxy = null; // the grader whose sheet the topic's teacher enters
+    if (body.onBehalfOf !== undefined && body.onBehalfOf !== null) {
+      const email = lowerEmail(body.onBehalfOf);
+      if (!who.signedIn) return fail(401, 'Hãy đăng nhập để chấm điểm.', { code: 'signin' });
+      if (!validEmail(email)) return fail(400, 'Email người chấm không hợp lệ.');
+      if (!(await isOwner())) return fail(403, NOT_OWNER, { code: 'not_owner' });
+      if (code && graderHash(email) !== code) return fail(400, SHEET_MISMATCH, { code: 'grader_mismatch' });
+      if (email !== who.email) proxy = email;
+    }
+    if (!proxy && !(code ? who.signedIn && ownSheet(code, who.email) : true)) {
+      return fail(403, NOT_YOUR_SHEET, { code: 'not_your_sheet' });
+    }
+
+    // The scoring time binds graders. The topic's teacher may still enter the paper sheets they
+    // collected after it.
+    const state = windowState(exhibition);
+    if (state !== 'open' && !(body.paper === true && (await isOwner()))) return fail(403, CLOSED[state], { code: 'closed', state });
+
+    const form = graderForm(exhibition.grading, proxy ? { signedIn: true, email: proxy } : who);
+    if (!form) {
+      return proxy
+        ? fail(403, 'Người chấm này không có bảng chấm trong phiên.', { code: 'no_form' })
+        : fail(401, 'Hãy đăng nhập để chấm điểm.', { code: 'signin' });
+    }
     let reviewerName = who.name;
     if (!who.signedIn) {
       if (!who.guestId) return fail(400, 'Thiếu mã khách. Tải lại trang rồi thử lại.');
@@ -182,21 +234,48 @@ export async function POST(request, { params }) {
     if (!clean.length) return fail(400, 'Chưa có câu trả lời nào để gửi.');
 
     const filter = { exhibitionId: exhibition._id, projectId };
-    if (who.signedIn) filter.reviewerId = who.reviewerId;
-    else filter.guestId = who.guestId;
     const now = new Date();
-    const update = {
-      $set: {
-        topicId: found.topicId,
-        form,
-        reviewerName,
-        userType: who.userType,
-        scores: clean,
-        updatedAt: now,
-        ...(who.signedIn && who.email ? { reviewerEmail: who.email } : {}),
-      },
-      $setOnInsert: { createdAt: now },
-    };
+    let update;
+    if (proxy) {
+      // The named grader's review, with who entered it: under their account, or under their email
+      // until they first sign in.
+      const target = await proxyTarget(proxy);
+      // A sheet printed with another address of the teacher's own account is their own review.
+      const own = String(target.account?._id ?? '') === String(who.reviewerId);
+      Object.assign(filter, target.filter);
+      reviewerName = target.name;
+      update = {
+        $set: {
+          topicId: found.topicId,
+          form,
+          reviewerName,
+          userType: target.userType,
+          scores: clean,
+          updatedAt: now,
+          reviewerEmail: own ? who.email : proxy,
+          ...(own ? {} : { enteredBy: enteredByOf({ id: who.reviewerId, name: who.name, email: who.email }, now) }),
+        },
+        $setOnInsert: { createdAt: now },
+        ...(own ? { $unset: { enteredBy: 1 } } : {}),
+      };
+    } else {
+      if (who.signedIn) filter.reviewerId = who.reviewerId;
+      else filter.guestId = who.guestId;
+      update = {
+        $set: {
+          topicId: found.topicId,
+          form,
+          reviewerName,
+          userType: who.userType,
+          scores: clean,
+          updatedAt: now,
+          ...(who.signedIn && who.email ? { reviewerEmail: who.email } : {}),
+        },
+        $setOnInsert: { createdAt: now },
+        // Saved by the grader now: no longer a sheet the topic's teacher entered for them.
+        ...(who.signedIn ? { $unset: { enteredBy: 1 } } : {}),
+      };
+    }
     let saved;
     try {
       saved = await ExhibitionReview.findOneAndUpdate(filter, update, { upsert: true, new: true }).lean();

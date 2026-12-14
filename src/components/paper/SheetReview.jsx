@@ -2,6 +2,7 @@
 
 import { Check, ImageIcon, Loader2, Save, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { EnterFor } from '@/components/paper/EnterFor';
 import { cn } from '@/lib/utils';
 import { formatTotal, groupLine, totalOutOf10 } from '@/lib/paper/forms';
 import { itemLabel } from '@/lib/paper/sheet';
@@ -51,10 +52,12 @@ function Chip({ selected, flagged, onClick, children, wide = false }) {
 }
 
 /**
- * `sheet`: { key, payload, ctx, layout, pages, read, answers, touched, saving, saved, error, dirty }
- * (src/app/paper/page.jsx). `problems`: what stops saving, from the page.
+ * `sheet`: { key, payload, ctx, layout, enter, pages, read, answers, touched, saving, saved, error,
+ * dirty } (src/app/paper/page.jsx); `enter` only on a sheet printed for another grader, which the
+ * topic's teacher enters for them (`onChoose`, `onCheck`: src/components/paper/EnterFor.jsx).
+ * `problems`: what stops saving, from the page.
  */
-export function SheetReview({ sheet, email, itemPage, problems, required, onSet, onSave, onRemove }) {
+export function SheetReview({ sheet, email, itemPage, problems, required, onSet, onSave, onRemove, onChoose, onCheck }) {
   const { ctx, layout, payload } = sheet;
   const total = totalOutOf10(ctx.entry, sheet.answers);
   const pagesRead = Object.keys(sheet.pages).map(Number).sort((a, b) => a - b);
@@ -100,7 +103,14 @@ export function SheetReview({ sheet, email, itemPage, problems, required, onSet,
             </span>
           ))}
         </div>
-        <p className="mt-2 text-xs text-slate-500">Điểm lưu dưới tài khoản <span className="font-medium text-slate-700">{email}</span>.</p>
+        {sheet.enter ? (
+          <EnterFor enter={sheet.enter} savedNow={Boolean(savedNow)} onChoose={onChoose} onCheck={onCheck} />
+        ) : (
+          <p className="mt-2 text-xs text-slate-500">
+            {payload.grader ? 'Điểm lưu dưới tài khoản ' : 'Phiếu để trống tên: điểm lưu dưới tài khoản của bạn, '}
+            <span className="font-medium text-slate-700">{email}</span>.
+          </p>
+        )}
         {sheet.notice && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200">{sheet.notice}</p>}
       </div>
 
