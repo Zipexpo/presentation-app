@@ -47,7 +47,7 @@ export function RoleSwitch({ glass = false, labels = ROLE_LABELS }) {
       aria-label={glass ? 'Đổi vai trò' : 'Switch role'}
       className={
         glass
-          ? 'inline-flex rounded-full border border-white/70 bg-white/50 p-0.5 text-xs shadow-sm sm:text-sm'
+          ? 'inline-flex whitespace-nowrap rounded-full border border-white/70 bg-white/50 p-0.5 text-xs shadow-sm sm:text-sm'
           : 'inline-flex overflow-hidden rounded-md border border-gray-200 text-sm'
       }
     >
@@ -60,7 +60,7 @@ export function RoleSwitch({ glass = false, labels = ROLE_LABELS }) {
           onClick={() => choose(r)}
           className={
             glass
-              ? `rounded-full px-3 py-1 font-semibold transition-colors disabled:opacity-60 ${
+              ? `rounded-full px-2 py-1 font-semibold transition-colors disabled:opacity-60 sm:px-3 ${
                   r === current ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`
               : `px-3 py-1 font-medium transition-colors disabled:opacity-60 ${
