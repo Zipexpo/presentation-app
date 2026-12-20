@@ -86,13 +86,14 @@ export function AppShell({ children }) {
   );
 }
 
-function Brand() {
+/** `compact` leaves only the logo on phones, for a top bar that also holds the role switch. */
+function Brand({ compact = false, className }) {
   return (
-    <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="PresentX, trang chủ">
+    <Link href="/" className={cn('flex shrink-0 items-center gap-2.5', className)} aria-label="PresentX, trang chủ">
       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white shadow-md shadow-blue-500/25">
         <Presentation className="h-5 w-5" />
       </span>
-      <span className="text-lg font-bold tracking-tight text-slate-900">
+      <span className={cn('text-lg font-bold tracking-tight text-slate-900', compact && 'max-sm:hidden')}>
         Present<span className="text-blue-600">X</span>
       </span>
     </Link>
@@ -102,28 +103,43 @@ function Brand() {
 function Topbar({ session, status, pathname, area, onMenu }) {
   const user = session?.user;
   const initial = (user?.name || user?.email || '?').trim().charAt(0).toUpperCase();
+  // An admin who also teaches has the role switch up here too. On narrow screens it needs the room
+  // of the app's name and of the role pill, which only repeats what the switch shows. Under 360px
+  // the logo goes as well: the menu has it.
+  const hasSwitch = (user?.roles?.length || 0) > 1;
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/60 bg-white/60 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-3 px-3 sm:px-4 lg:px-6">
+      <div
+        className={cn(
+          'mx-auto flex h-16 w-full max-w-[1440px] items-center gap-3 px-3 sm:px-4 lg:px-6',
+          hasSwitch && 'max-sm:gap-2'
+        )}
+      >
         {onMenu && (
           <button
             type="button"
             onClick={onMenu}
             aria-label="Mở menu"
-            className="-ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-white/70 lg:hidden"
+            className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-white/70 lg:hidden"
           >
             <Menu className="h-5 w-5" />
           </button>
         )}
-        <Brand />
+        <Brand compact={hasSwitch} className={hasSwitch && onMenu ? 'max-[359px]:hidden' : undefined} />
         {area && (
-          <span className="hidden rounded-full border border-white/70 bg-white/60 px-2.5 py-0.5 text-xs font-semibold text-slate-600 sm:inline">
+          <span
+            className={cn(
+              'hidden rounded-full border border-white/70 bg-white/60 px-2.5 py-0.5 text-xs font-semibold text-slate-600',
+              hasSwitch ? 'lg:inline' : 'sm:inline'
+            )}
+          >
             {ROLE_TITLES[area]}
           </span>
         )}
 
-        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+        {/* When room is short, the user's name is what gets cut. */}
+        <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
           {status === 'authenticated' && user ? (
             <>
               <RoleSwitch glass labels={ROLE_TITLES} />
@@ -135,9 +151,9 @@ function Topbar({ session, status, pathname, area, onMenu }) {
               <Link
                 href="/profile"
                 title="Hồ sơ"
-                className="flex items-center gap-2 rounded-full p-1 pr-1 transition-colors hover:bg-white/70 md:pr-3"
+                className="flex min-w-0 items-center gap-2 rounded-full p-1 pr-1 transition-colors hover:bg-white/70 md:pr-3"
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-500 text-sm font-semibold text-white">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-500 text-sm font-semibold text-white">
                   {initial}
                 </span>
                 <span className="hidden max-w-[12rem] truncate text-sm font-medium text-slate-700 md:inline">
