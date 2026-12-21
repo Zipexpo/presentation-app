@@ -28,6 +28,8 @@ function ActivateForm() {
   const [studentId, setStudentId] = useState('')
   const [code, setCode] = useState('')
   const [error, setError] = useState(ERRORS[searchParams.get('error')] || '')
+  // 'google' or 'password' when the account is already active: the message then links to sign-in.
+  const [signInWith, setSignInWith] = useState(null)
   const [loading, setLoading] = useState(false)
   const [verified, setVerified] = useState(null) // { name, studentId } once step 1 passed
   const [linking, setLinking] = useState(false)
@@ -36,6 +38,7 @@ function ActivateForm() {
     e.preventDefault()
     setLoading(true)
     setError('')
+    setSignInWith(null)
     try {
       const res = await fetch('/api/auth/activate', {
         method: 'POST',
@@ -43,8 +46,12 @@ function ActivateForm() {
         body: JSON.stringify({ studentId, code }),
       })
       const data = await res.json().catch(() => ({}))
-      if (res.ok) setVerified(data)
-      else setError(data.error || 'Không kích hoạt được, thử lại.')
+      if (res.ok) {
+        setVerified(data)
+      } else {
+        setError(data.error || 'Không kích hoạt được, thử lại.')
+        setSignInWith(data.signIn || null)
+      }
     } catch {
       setError('Lỗi kết nối, thử lại.')
     } finally {
@@ -77,6 +84,11 @@ function ActivateForm() {
         {error && (
           <div role="alert" className="rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700">
             {error}
+            {signInWith && (
+              <Button asChild variant="outline" className="mt-3 w-full font-semibold">
+                <Link href={withReturn(signInWith === 'password' ? '/login?method=password' : '/login', back)}>Đăng nhập</Link>
+              </Button>
+            )}
           </div>
         )}
 

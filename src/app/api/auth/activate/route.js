@@ -5,6 +5,8 @@ import { connectToDB } from '@/lib/db';
 import User from '@/models/User';
 import {
   activationStatus,
+  hasOwnPassword,
+  linkedLogins,
   normalizeDob,
   hashCode,
   sameHash,
@@ -20,6 +22,16 @@ export const dynamic = 'force-dynamic';
 const reply = (status, body) =>
   NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const WRONG = 'MSSV hoặc mã kích hoạt không đúng.';
+
+/** How an account that is already active signs in: `text` for the message, `method` for the page. */
+function wayIn(user) {
+  const google = linkedLogins(user).length > 0;
+  const password = hasOwnPassword(user);
+  return {
+    text: [google && 'Google đã liên kết', password && 'email trường và mật khẩu đã đặt'].filter(Boolean).join(', hoặc bằng '),
+    method: google ? 'google' : 'password',
+  };
+}
 
 /**
  * Step 1 of a student's first sign-in (/activate): MSSV + activation code. On success it sets a
@@ -45,6 +57,19 @@ export async function POST(request) {
 
   const now = new Date();
   const a = user.activation || {};
+  const status = activationStatus(user, now);
+
+  // Already active and no birthday on file: nothing typed here can match. A student who had set a
+  // password typed the right birthday, was told it was wrong and got blocked after five tries, so
+  // name the way in instead, and before the block so that those already caught by it see it too.
+  if (status === 'active' && !a.dobHash) {
+    const { text, method } = wayIn(user);
+    return reply(409, {
+      error: `Tài khoản này đã được kích hoạt từ trước nên không dùng ngày sinh được nữa. Hãy đăng nhập bằng ${text}. Không vào được thì nhờ giảng viên cấp mã kích hoạt.`,
+      signIn: method,
+    });
+  }
+
   if (a.blockedUntil && new Date(a.blockedUntil) > now) {
     const minutes = Math.ceil((new Date(a.blockedUntil) - now) / 60_000);
     return reply(429, {
@@ -52,7 +77,6 @@ export async function POST(request) {
     });
   }
 
-  const status = activationStatus(user, now);
   if (status === 'locked') {
     return reply(423, { error: 'Tài khoản đang tạm khóa. Liên hệ giảng viên để nhận mã kích hoạt mới.' });
   }
@@ -103,9 +127,10 @@ export async function POST(request) {
   // never activated it, someone else did, and that is the case a teacher has to hear about.
   if (status === 'active') {
     await User.updateOne({ _id: user._id }, { $set: { 'activation.failedAttempts': 0 } });
+    const { text, method } = wayIn(user);
     return reply(409, {
-      error:
-        'Tài khoản này đã được kích hoạt: hãy đăng nhập bằng Google đã liên kết. Nếu bạn chưa từng kích hoạt, báo giảng viên ngay, vì có thể người khác đã nhận tài khoản của bạn.',
+      error: `Tài khoản này đã được kích hoạt: hãy đăng nhập bằng ${text}. Nếu bạn chưa từng kích hoạt, báo giảng viên ngay, vì có thể người khác đã nhận tài khoản của bạn.`,
+      signIn: method,
     });
   }
 
