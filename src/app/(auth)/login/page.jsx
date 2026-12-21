@@ -61,8 +61,11 @@ function LoginForm() {
   const [social, setSocial] = useState([])
   const [providersLoaded, setProvidersLoaded] = useState(false)
   // Google and activation come first; the password form stays folded unless this visit is about
-  // a password (one was just set, or the person was told to sign in with it before linking).
-  const [showPassword, setShowPassword] = useState(Boolean(notice) || flagError === 'OAuthAccountNotLinked')
+  // a password (one was just set, or the person was told to sign in with it: before linking, or by
+  // /activate because the account already has one).
+  const [showPassword, setShowPassword] = useState(
+    Boolean(notice) || flagError === 'OAuthAccountNotLinked' || searchParams.get('method') === 'password'
+  )
 
   // Only the providers this deployment configured (Google/Microsoft buttons used to show
   // regardless and end on an error page).
