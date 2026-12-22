@@ -2,7 +2,7 @@
 
 import { memo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Play, Pause, SkipForward, FastForward, Video, FileText, Code, Folder, Link as LinkIcon, ExternalLink, ListMusic, QrCode, Trash2, ChevronDown, ChevronRight, GripHorizontal } from 'lucide-react';
+import { Play, Pause, SkipForward, FastForward, Video, FileText, Code, Folder, Link as LinkIcon, ExternalLink, QrCode, Trash2, ChevronDown, ChevronRight, GripHorizontal } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { QRCodeCanvas } from 'qrcode.react';
 import { isEmbeddable } from '@/lib/utils';
@@ -10,6 +10,7 @@ import { liveReviewForm } from '@/lib/liveReviewForm';
 import { Allotment } from "allotment";
 import ResourceLinkItem from './ResourceLinkItem';
 import ScoreBeeswarmViz from './ScoreBeeswarmViz';
+import PresentationPlaylist from './PresentationPlaylist';
 
 
 
@@ -23,7 +24,9 @@ const PresentationSidebar = memo(function PresentationSidebar({
     handleJump,
     handleSwitchResource,
     reviews = [],
-    onDeleteReview
+    onDeleteReview,
+    onReorder,
+    orderStatus
 }) {
     const [showQR, setShowQR] = useState(false);
     const [isMaterialsOpen, setIsMaterialsOpen] = useState(true);
@@ -186,56 +189,16 @@ const PresentationSidebar = memo(function PresentationSidebar({
                         preferredSize={isPlaylistOpen ? "40%" : 49}
                         maxSize={isPlaylistOpen ? Number.MAX_SAFE_INTEGER : 49}
                     >
-                        <div className="h-full flex flex-col bg-slate-900">
-                            {/* Playlist Header */}
-                            <div
-                                className="sticky top-0 bg-slate-900/90 backdrop-blur p-3 border-b border-slate-700/50 flex items-center justify-between z-10 cursor-pointer hover:bg-slate-800/50 transition-colors"
-                                onClick={() => setIsPlaylistOpen(!isPlaylistOpen)}
-                            >
-                                <div className="flex items-center gap-2">
-                                    <ListMusic className="w-4 h-4 text-slate-400" />
-                                    <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Playlist</h3>
-                                </div>
-                                {isPlaylistOpen ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
-                            </div>
-
-                            {/* Scrollable Playlist */}
-                            {isPlaylistOpen && (
-                                <div className="flex-1 overflow-y-auto divide-y divide-slate-800">
-                                    {projects.map((p, i) => (
-                                        <div
-                                            key={p._id}
-                                            className={`p-3 flex items-center justify-between hover:bg-slate-800/50 transition cursor-pointer group ${currentProject?._id === p._id ? 'bg-blue-500/10 border-l-2 border-blue-500' : 'border-l-2 border-transparent'}`}
-                                            onClick={() => handleJump(p)}
-                                        >
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-2 mb-0.5">
-                                                    <span className={`text-xs font-bold px-1.5 py-0.5 rounded ${currentProject?._id === p._id ? 'bg-blue-500 text-white' : 'bg-slate-800 text-slate-400'}`}>
-                                                        {p.groupNumber}
-                                                    </span>
-                                                    <span className={`text-sm truncate font-medium ${currentProject?._id === p._id ? 'text-blue-300' : 'text-slate-300'}`}>
-                                                        {p.projectName}
-                                                    </span>
-                                                </div>
-                                                <div className="text-xs text-slate-500 truncate pl-8">
-                                                    {p.members?.map(m => m.name).join(', ')}
-                                                </div>
-                                            </div>
-
-                                            {currentProject?._id === p._id && topic.activeSession?.status === 'active' ? (
-                                                <div className="w-8 h-8 flex items-center justify-center">
-                                                    <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
-                                                </div>
-                                            ) : (
-                                                <Button size="icon" variant="ghost" className="h-8 w-8 opacity-0 group-hover:opacity-100 text-slate-400 hover:text-white">
-                                                    <Play className="w-4 h-4 fill-current" />
-                                                </Button>
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+                        <PresentationPlaylist
+                            topic={topic}
+                            projects={projects}
+                            currentProject={currentProject}
+                            isOpen={isPlaylistOpen}
+                            onToggle={() => setIsPlaylistOpen(!isPlaylistOpen)}
+                            onJump={handleJump}
+                            onReorder={onReorder}
+                            orderStatus={orderStatus}
+                        />
                     </Allotment.Pane>
 
                     {/* Panel 2: Materials & Live Feedback */}
