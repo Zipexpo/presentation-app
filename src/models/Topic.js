@@ -106,6 +106,9 @@ const topicSchema = new mongoose.Schema({
     startTime: Date, // When the slot/phase started
     pauseTime: Date, // If paused, when it stopped
   },
+  // The order groups present in (src/lib/presentationOrder.js): project ids, set by shuffling or
+  // dragging the playlist on the presentation page. Empty: by group number.
+  presentationOrder: [{ type: mongoose.Schema.Types.ObjectId, ref: 'ProjectSubmission' }],
   invitedTeachers: [{ type: String }], // List of emails
   // The first Phòng trưng bày, from before exhibition sessions (src/models/Exhibition.js): one
   // gallery per topic at /gallery/<token>. Nothing sets it any more. The teacher's exhibitions API

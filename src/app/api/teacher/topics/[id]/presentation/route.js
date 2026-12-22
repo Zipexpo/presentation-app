@@ -5,6 +5,7 @@ import { connectToDB } from '@/lib/db';
 import Topic from '@/models/Topic';
 import ProjectSubmission from '@/models/ProjectSubmission';
 import { publishTopicEvent } from '@/lib/realtimeServer';
+import { orderProjects } from '@/lib/presentationOrder';
 
 export async function POST(request, { params }) {
     const session = await getServerSession(authOptions);
@@ -61,11 +62,14 @@ export async function POST(request, { params }) {
 
             if (shouldMoveToNextProject) {
                 // Check if this is the last project using DB source of truth
-                // We need the list of projects to know if there is a "next" one.
-                const projects = await ProjectSubmission.find({ topicId: id })
-                    .sort({ groupNumber: 1, submittedAt: 1 }) // Must match frontend sort
-                    .select('_id')
-                    .lean();
+                // We need the list of projects to know if there is a "next" one: in the
+                // teacher's playlist order, as the presentation page shows it.
+                const projects = orderProjects(
+                    await ProjectSubmission.find({ topicId: id })
+                        .select('_id groupNumber submittedAt')
+                        .lean(),
+                    topic.presentationOrder
+                );
 
                 // Find current index
                 const currentIdx = projects.findIndex(p => p._id.toString() === topic.activeSession?.currentProjectId?.toString());

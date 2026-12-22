@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { ArrowLeft, ExternalLink, PanelRightClose, PanelRightOpen, Maximize2, Minimize2, Settings, Check } from 'lucide-react'
@@ -13,6 +13,7 @@ import PresentationViewer from '@/components/presentation/PresentationViewer'
 import PresentationSidebar from '@/components/presentation/PresentationSidebar'
 import PresentationSettingsDialog from '@/components/presentation/PresentationSettingsDialog'
 import { subscribeTopic, startHeartbeat } from '@/lib/realtime'
+import { orderProjects } from '@/lib/presentationOrder'
 
 export default function PresentationPage() {
     const { id } = useParams()
@@ -23,8 +24,22 @@ export default function PresentationPage() {
     const [topic, setTopic] = useState(null)
     const [projects, setProjects] = useState([])
     const [currentProject, setCurrentProject] = useState(null)
-    const [currentIndex, setCurrentIndex] = useState(-1)
     const [reviews, setReviews] = useState([]) // [NEW]
+
+    // Where the current group sits in the playlist. Worked out from the list, so it stays right
+    // when the teacher shuffles or drags groups around.
+    const currentIndex = useMemo(
+        () => (currentProject ? projects.findIndex(p => p._id === currentProject._id) : -1),
+        [projects, currentProject]
+    )
+
+    // Only the topic's own teacher runs the session, so only they can change the playlist order.
+    const [isOwner, setIsOwner] = useState(false)
+    // Saving the playlist order: 'saving', 'saved' or 'error'.
+    const [orderStatus, setOrderStatus] = useState(null)
+    const savedOrder = useRef([]) // the ids the server has
+    const orderTicket = useRef(0)
+    const orderSaves = useRef(Promise.resolve())
 
     // UI State
     const [isFullscreen, setIsFullscreen] = useState(false)
@@ -54,13 +69,15 @@ export default function PresentationPage() {
             const data = await res.json();
             if (res.ok) {
                 setTopic(data.topic);
-                const sortedProjects = data.projects.sort((a, b) => (a.groupNumber || 999) - (b.groupNumber || 999));
+                setIsOwner(data.isOwner !== false);
+                // The teacher's playlist order (shuffled or dragged), else by group number.
+                const sortedProjects = orderProjects(data.projects, data.topic.presentationOrder);
+                savedOrder.current = (data.topic.presentationOrder || []).map(String);
                 setProjects(sortedProjects);
 
                 if (data.topic.activeSession?.currentProjectId) {
                     const idx = sortedProjects.findIndex(p => p._id === data.topic.activeSession.currentProjectId);
                     if (idx !== -1) {
-                        setCurrentIndex(idx);
                         setCurrentProject(sortedProjects[idx]);
                     }
                 }
@@ -142,7 +159,6 @@ export default function PresentationPage() {
 
         const idx = projects.findIndex(p => p._id === serverProjectId);
         if (idx !== -1) {
-            setCurrentIndex(idx);
             setCurrentProject(projects[idx]);
         }
     }, [topic?.activeSession?.currentProjectId, projects, currentProject]);
@@ -175,7 +191,6 @@ export default function PresentationPage() {
                 // but for nextPhase the server decides. 
                 // Actually, if we are just passing projectId blindly, it handles the logic.
                 if (action !== 'nextPhase') {
-                    setCurrentIndex(newIndex);
                     setCurrentProject(projects[newIndex]);
                 }
             } else if (action === 'nextPhase') {
@@ -209,7 +224,6 @@ export default function PresentationPage() {
         else if (action === 'start') {
             if (pIndex === -1 && projects.length > 0) {
                 payload.projectId = projects[0]._id;
-                setCurrentIndex(0);
                 setCurrentProject(projects[0]);
             } else if (currentProject) {
                 payload.action = 'resume';
@@ -228,7 +242,6 @@ export default function PresentationPage() {
         const newIndex = projects.findIndex(p => p._id === project._id);
         if (newIndex === -1) return;
 
-        setCurrentIndex(newIndex);
         setCurrentProject(project);
 
         const res = await fetch(`/api/teacher/topics/${id}/presentation`, {
@@ -238,6 +251,44 @@ export default function PresentationPage() {
         const updatedTopic = await res.json();
         setTopic(updatedTopic);
     }, [projects, id]);
+
+    // The playlist was shuffled or a group dragged to a new place: show it at once, then save it, so
+    // the session follows it and it is still there after a reload. Saves go one after another, so the
+    // last change is the one kept. If that one cannot be saved, the list goes back to the saved order.
+    const handleReorder = useCallback((next) => {
+        setProjects(next);
+        const ticket = ++orderTicket.current;
+        const ids = next.map(p => p._id);
+        setOrderStatus('saving');
+        orderSaves.current = orderSaves.current.then(async () => {
+            let saved = null;
+            try {
+                const res = await fetch(`/api/teacher/topics/${id}/order`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ order: ids })
+                });
+                if (res.ok) saved = (await res.json()).order;
+            } catch (err) {
+                console.error('Could not save the playlist order', err);
+            }
+            if (saved) savedOrder.current = saved;
+            if (ticket !== orderTicket.current) return; // a newer change is on its way
+            if (saved) {
+                setOrderStatus('saved');
+            } else {
+                setProjects(prev => orderProjects(prev, savedOrder.current));
+                setOrderStatus('error');
+            }
+        });
+    }, [id]);
+
+    // "Đã lưu" fades after a moment; an error stays until the next change.
+    useEffect(() => {
+        if (orderStatus !== 'saved') return;
+        const t = setTimeout(() => setOrderStatus(s => (s === 'saved' ? null : s)), 2500);
+        return () => clearTimeout(t);
+    }, [orderStatus]);
 
     const handleSwitchResource = useCallback((type, url) => {
         setActiveResource({ type, url });
@@ -367,6 +418,8 @@ export default function PresentationPage() {
                                     handleControl={handleControl}
                                     handleJump={handleJump}
                                     handleSwitchResource={handleSwitchResource}
+                                    onReorder={isOwner ? handleReorder : undefined}
+                                    orderStatus={orderStatus}
                                 />
                             </SheetContent>
                         </Sheet>
@@ -399,6 +452,8 @@ export default function PresentationPage() {
                                     handleControl={handleControl}
                                     handleJump={handleJump}
                                     handleSwitchResource={handleSwitchResource}
+                                    onReorder={isOwner ? handleReorder : undefined}
+                                    orderStatus={orderStatus}
                                 />
                             </Allotment.Pane>
                         )}
